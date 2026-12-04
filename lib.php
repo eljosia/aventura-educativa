@@ -1,0 +1,222 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+    session_start();
+}
+
+// Orden de la aventura: de abajo (inicio) hacia arriba (final).
+const ZONAS = [
+    'bosque'   => ['nombre' => 'Bosque Encantado', 'ico' => '🌲', 'deco' => ['🌲', '🌳', '🍄', '🦋', '🌼', '🐿️']],
+    'desierto' => ['nombre' => 'Desierto Dorado',  'ico' => '🏜️', 'deco' => ['🌵', '🏺', '🐪', '🦂', '☀️']],
+    'volcan'   => ['nombre' => 'Volcán Ceniza',    'ico' => '🌋', 'deco' => ['🔥', '🪨', '🌋', '💨']],
+    'castillo' => ['nombre' => 'Castillo de las Nubes', 'ico' => '🏰', 'deco' => ['☁️', '⭐', '🐉', '🌙', '✨']],
+];
+
+function cfg(): array { static $c = null; return $c ??= require __DIR__ . '/config.php'; }
+
+function db(): PDO {
+    static $pdo = null;
+    if (!$pdo) {
+        $c = cfg();
+        $pdo = new PDO("mysql:host={$c['db_host']};dbname={$c['db_name']};charset=utf8mb4", $c['db_user'], $c['db_pass'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+    }
+    return $pdo;
+}
+
+function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }
+function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
+function redirect(string $to): never { header('Location: ' . $to); exit; }
+function json_out(array $d, int $code = 200): never {
+    http_response_code($code);
+    echo json_encode($d, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+function csrf(): string { return $_SESSION['csrf'] ??= bin2hex(random_bytes(16)); }
+function csrf_ok(): bool { return hash_equals($_SESSION['csrf'] ?? '', (string)($_POST['csrf'] ?? '')); }
+
+function maestro(): array {
+    $m = !empty($_SESSION['mid']) ? q('SELECT id,nombre,email FROM maestros WHERE id=?', [$_SESSION['mid']])->fetch() : false;
+    if (!$m) redirect('login.php');
+    return $m;
+}
+
+function alumno(): ?array {
+    $id = $_SESSION['aid'] ?? 0;
+    return $id ? (q('SELECT a.*, g.maestro_id FROM alumnos a JOIN grupos g ON g.id=a.grupo_id WHERE a.id=?', [$id])->fetch() ?: null) : null;
+}
+
+// Nivel por experiencia (XP = puntos ganados en total): nivel 2 a los 10 XP, 3 a los 40, 4 a los 90, 5 a los 160...
+function nivel_de(int $xp): int { return 1 + (int)floor(sqrt($xp / 10)); }
+
+function yo(int $aid): array {
+    // A los REGEN_MIN minutos de haber perdido la primera vida se recuperan todas.
+    q('UPDATE alumnos SET vidas=?, vidas_desde=NULL WHERE id=? AND vidas_desde IS NOT NULL AND vidas_desde <= NOW() - INTERVAL ? MINUTE', [VIDAS_MAX, $aid, REGEN_MIN]);
+    $y = q('SELECT id,nombre,avatar,marco,puntos,vidas,puntos_total xp,
+            GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),inf_hasta),0)) inf,
+            IF(vidas_desde IS NULL,0,GREATEST(0,TIMESTAMPDIFF(SECOND,NOW(),vidas_desde + INTERVAL ? MINUTE))) regen FROM alumnos WHERE id=?', [REGEN_MIN, $aid])->fetch();
+    $y['nivel'] = nivel_de((int)$y['xp']);
+    $y['xp_ini'] = 10 * ($y['nivel'] - 1) ** 2;
+    $y['xp_sig'] = 10 * $y['nivel'] ** 2;
+    return $y;
+}
+
+function perder_vida(int $aid): void {
+    q('UPDATE alumnos SET vidas=GREATEST(0, vidas-1), vidas_desde=COALESCE(vidas_desde, NOW()) WHERE id=?', [$aid]);
+}
+function dar_vidas(int $aid, int $n): void {
+    q('UPDATE alumnos SET vidas=LEAST(?, vidas+?), vidas_desde=IF(vidas>=?, NULL, vidas_desde) WHERE id=?', [VIDAS_MAX, $n, VIDAS_MAX, $aid]);
+}
+
+function dar_puntos(int $aid, int $n): void {
+    if ($n <= 0) return;
+    $antes = nivel_de((int)q('SELECT puntos_total FROM alumnos WHERE id=?', [$aid])->fetchColumn());
+    q('UPDATE alumnos SET puntos=puntos+?, puntos_total=puntos_total+? WHERE id=?', [$n, $n, $aid]);
+    if (nivel_de((int)q('SELECT puntos_total FROM alumnos WHERE id=?', [$aid])->fetchColumn()) > $antes)   // subir de nivel recupera todas las vidas
+        dar_vidas($aid, 1);   // subir de nivel da 1 vida
+}
+
+function codigo_unico(): string {
+    $abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    do {
+        $c = '';
+        for ($i = 0; $i < 6; $i++) $c .= $abc[random_int(0, 31)];
+    } while (q('SELECT 1 FROM grupos WHERE codigo=?', [$c])->fetch());
+    return $c;
+}
+
+// Alumno nuevo; elegirá su personaje la primera vez que entre. Devuelve el PIN en claro (solo se muestra una vez).
+function crear_alumno(int $grupo, string $nombre, ?string $pin = null): string {
+    $pin ??= str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+    q('INSERT INTO alumnos (grupo_id,nombre,pin) VALUES (?,?,?)', [$grupo, $nombre, password_hash($pin, PASSWORD_DEFAULT)]);
+    return $pin;
+}
+
+// Carita del personaje para tablas del panel. $base = ruta relativa a la raíz del juego ('' o '../').
+function cara(string $slug, string $base = ''): string {
+    if (!preg_match('/^[a-z]+$/', $slug)) return '<span class="av"><span>🙂</span></span>';
+    return '<span class="av"><span class="cara" style="background-image:url(' . $base . 'assets/personajes/' . $slug . '/idle.png)"></span></span>';
+}
+
+function norm(string $s): string {
+    $s = mb_strtolower(trim($s), 'UTF-8');
+    $s = strtr($s, ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u']);
+    return preg_replace('/\s+/u', ' ', $s);
+}
+
+function palabras(string $t): int { return count(preg_split('/\s+/u', trim($t), -1, PREG_SPLIT_NO_EMPTY)); }
+
+// ---- Mundo ----
+function mundo(): array {
+    static $m = null;
+    if ($m === null) {
+        $d = q('SELECT datos FROM mundo WHERE id=1')->fetchColumn();
+        if (!$d) throw new RuntimeException('Falta el mundo: ejecuta php install.php o php migrar.php');
+        $m = json_decode($d, true);
+    }
+    return $m;
+}
+
+function npc_por_id(int $id): ?array {
+    foreach (mundo()['npcs'] as $n) if ($n['id'] === $id) return $n;
+    return null;
+}
+
+const VIDAS_MAX = 5;
+const REGEN_MIN = 30;   // minutos para recuperar todas las vidas
+const INF_MIN = 3;   // minutos de vidas ilimitadas tras aprobar una lectura
+const ESPERA_NPC_MIN = 3;           // minutos que un personaje agradecido tarda en pedir otra ayuda
+const PUNTOS_NIVEL = [1 => 5, 2 => 8, 3 => 12];
+const TOPE_MATES_DIA = 20;          // problemas de mates generados con puntos por día
+
+// ---- Catálogo de preguntas (sin repetir por alumno) ----
+function sembrar_catalogo(int $mid): void {
+    foreach (require __DIR__ . '/semillas.php' as [$cat, $niv, $texto, $ops, $ok, $expl]) {
+        $o = [];
+        foreach ($ops as $k => $t) $o[] = ['texto' => $t, 'ok' => $k === $ok];
+        q('INSERT INTO problemas (maestro_id,categoria,nivel,texto,opciones,explicacion) VALUES (?,?,?,?,?,?)',
+          [$mid, $cat, $niv, $texto, json_encode($o, JSON_UNESCAPED_UNICODE), $expl]);
+    }
+}
+
+// Una pregunta del catálogo que este alumno aún no ha visto, de nivel parecido; null si ya vio todas.
+function elegir_problema(int $aid, int $mid, string $cat, int $nivel): ?array {
+    return q('SELECT p.* FROM problemas p WHERE p.maestro_id=? AND p.categoria=?
+              AND NOT EXISTS (SELECT 1 FROM problema_alumno pa WHERE pa.alumno_id=? AND pa.problema_id=p.id)
+              ORDER BY ABS(p.nivel - ?), RAND() LIMIT 1', [$mid, $cat, $aid, $nivel])->fetch() ?: null;
+}
+
+function problemas_sin_ver(int $aid, int $mid): array {
+    return q('SELECT p.categoria, COUNT(*) FROM problemas p WHERE p.maestro_id=?
+              AND NOT EXISTS (SELECT 1 FROM problema_alumno pa WHERE pa.alumno_id=? AND pa.problema_id=p.id) GROUP BY p.categoria', [$mid, $aid])->fetchAll(PDO::FETCH_KEY_PAIR);
+}
+
+// Mates que no se acaban: se generan en el servidor y se recuerda su firma para no repetirlas.
+function mate_generada(int $nivel): array {
+    $r = fn(int $a, int $b) => random_int($a, $b);
+    if ($nivel <= 1) {
+        if ($r(0, 1)) { $x = $r(120, 1900); $y = $r(100, 1500); $q = "$x + $y"; $a = $x + $y; }
+        else { $x = $r(500, 2500); $y = $r(100, $x - 50); $q = "$x − $y"; $a = $x - $y; }
+        $q .= ' = ?';
+    } elseif ($nivel === 2) {
+        if ($r(0, 1)) { $x = $r(12, 99); $y = $r(2, 9); $q = "$x × $y = ?"; $a = $x * $y; }
+        else { $y = $r(2, 9); $c = $r(12, 99); $q = ($y * $c) . " ÷ $y = ?"; $a = $c; }
+    } else {
+        $t = $r(0, 2);
+        if ($t === 0) { $p = [10, 25, 50][$r(0, 2)]; $n = $r(2, 20) * 20; $q = "¿Cuánto es el $p% de $n?"; $a = intdiv($n * $p, 100); }
+        elseif ($t === 1) { $b = $r(4, 25); $h = $r(3, 20); $q = "Perímetro de un rectángulo de $b cm por $h cm. ¿Cuánto mide?"; $a = 2 * ($b + $h); }
+        else { $x = $r(3, 9); $y = $r(3, 9); $z = $r(5, 30); $q = "$x × $y + $z = ?"; $a = $x * $y + $z; }
+    }
+    $malas = [];
+    while (count($malas) < 3) {
+        $m = $a + [1, -1, 2, -2, 10, -10, 100][$r(0, 6)];
+        if ($m > 0 && $m !== $a && !in_array($m, $malas, true)) $malas[] = $m;
+    }
+    $ops = array_map(fn($v) => ['texto' => (string)$v, 'ok' => $v === $a], array_merge([$a], $malas));
+    return ['texto' => $q, 'opciones' => $ops, 'explicacion' => "La respuesta es $a."];
+}
+
+// ---- Lecturas ----
+// $d = [titulo, texto, zona, aprobar, preguntas => [[texto, tipo, expl, ops => [[texto, ok]]]]]
+function guardar_lectura(?int $id, int $mid, array $d): int {
+    $pdo = db();
+    if ($id && !q('SELECT 1 FROM lecturas WHERE id=? AND maestro_id=?', [$id, $mid])->fetch()) throw new RuntimeException('Lectura ajena');
+    $pdo->beginTransaction();
+    try {
+        if ($id) {
+            q('UPDATE lecturas SET titulo=?,texto=?,zona=?,aprobar_pct=? WHERE id=?', [$d['titulo'], $d['texto'], $d['zona'], $d['aprobar'], $id]);
+            q('DELETE FROM preguntas WHERE lectura_id=?', [$id]); // borra también sus opciones y estadísticas
+        } else {
+            q('INSERT INTO lecturas (maestro_id,titulo,texto,zona,aprobar_pct) VALUES (?,?,?,?,?)', [$mid, $d['titulo'], $d['texto'], $d['zona'], $d['aprobar']]);
+            $id = (int)$pdo->lastInsertId();
+        }
+        foreach ($d['preguntas'] as $i => $p) {
+            q('INSERT INTO preguntas (lectura_id,texto,tipo,explicacion,pos) VALUES (?,?,?,?,?)', [$id, $p['texto'], $p['tipo'], $p['expl'] ?: null, $i]);
+            $pid = (int)$pdo->lastInsertId();
+            foreach ($p['ops'] as $o) q('INSERT INTO opciones (pregunta_id,texto,correcta) VALUES (?,?,?)', [$pid, $o['texto'], $o['ok'] ? 1 : 0]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+    return $id;
+}
+
+// Carga las lecturas largas de ejemplo (lecturas_demo*.php) que aún no existan; la opción correcta queda en una posición al azar.
+function cargar_lecturas_demo(int $mid): void {
+    foreach (glob(__DIR__ . '/lecturas_demo*.php') as $f) foreach (require $f as $d) {
+        if (q('SELECT 1 FROM lecturas WHERE maestro_id=? AND titulo=?', [$mid, $d['titulo']])->fetch()) continue;   // ya cargada
+        $d['preguntas'] = array_map(function ($p) {
+            $ops = array_map(fn($t) => ['texto' => $t, 'ok' => false], $p[4]);
+            array_splice($ops, random_int(0, count($ops)), 0, [['texto' => $p[3], 'ok' => true]]);
+            return ['texto' => $p[0], 'tipo' => $p[1], 'expl' => $p[2], 'ops' => $ops];
+        }, $d['preguntas']);
+        guardar_lectura(null, $mid, $d);
+    }
+}

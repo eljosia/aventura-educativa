@@ -1,0 +1,6 @@
+Iconos de Flaticon (https://www.flaticon.com), licencia gratuita con atribución:
+- corazon.png, corazon-vacio.png: Kason Koo
+- estrella.png, mapa.png: Magnific
+- salir.png: Aldo Cervantes
+- tienda.png: redempticon
+- mochila.png: justicon
