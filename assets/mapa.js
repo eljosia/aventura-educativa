@@ -3,6 +3,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cara = s => `<span class="cara" style="background-image:url(assets/personajes/${esc(s)}/idle.png)"></span>`;
 const av = (e, m, c = '') => `<span class="av ${m ? 'marco-' + esc(m) : ''} ${c}">${e ? cara(e) : '<span>🙂</span>'}</span>`;
+addEventListener('contextmenu', e => e.preventDefault());   // sin menú de clic derecho en el juego
 const pausa = ms => new Promise(r => setTimeout(r, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -40,7 +41,7 @@ function setYo(y) {
   const pct = Math.round(100 * (y.xp - y.xp_ini) / (y.xp_sig - y.xp_ini));
   $('#hud-yo').innerHTML = `<div class="yo-cara">${av(y.avatar, y.marco)}<span class="nivel">${y.nivel}</span></div>
     <div class="yo-datos">
-      <div class="fila"><b class="nombre">${esc(y.nombre)}</b><span class="pts">${ico('estrella')}${y.puntos}</span></div>
+      <div class="fila"><b class="nombre">${esc(y.nombre)}</b><span class="pts" title="Monedas">🪙${y.puntos}</span>${y.estrellas ? `<span class="pts" title="Estrellas: 1 por cada 5 niveles">${ico('estrella')}${y.estrellas}</span>` : ''}</div>
       <div class="xp" title="Experiencia"><i style="width:${pct}%"></i><em>Nivel ${y.nivel} · ${y.xp - y.xp_ini}/${y.xp_sig - y.xp_ini} XP</em></div>
       <div class="vidas" id="vidas"></div>
     </div>`;
@@ -142,7 +143,7 @@ const VEL = 3.9 * T;   // píxeles por segundo
 let N = 50, fondo = null, dpr = 1, z = 1, VW = 0, VH = 0;
 const cv = $('#cv'), cx = cv.getContext('2d');
 const cam = { x: 0, y: 0 };
-const yo = { px: 0, py: 0, ruta: [], izq: false, anda: false, t: 0, llegar: null, pasos: 0, fiesta: 0, bioma: '' };
+const yo = { px: 0, py: 0, ruta: [], izq: false, anda: false, t: 0, llegar: null, pasos: 0, fiesta: 0, bioma: '', cava: null };
 const NOMBRE_BIOMA = { b: '🌲 Bosque Encantado', d: '🏜️ Desierto Dorado', v: '🌋 Volcán Ceniza', c: '🏰 Reino de las Nubes', p: '⛲ Plaza del Pueblo' };
 
 function ajustar() {
@@ -256,7 +257,7 @@ function irAPersonaje(n) {
   yo.llegar = () => { yo.izq = n.x < casillaDe()[0]; hablar(n); };
 }
 
-// ---------- Descubrimientos (el servidor decide si hay un tesoro cerca) ----------
+// ---------- Descubrimientos: el servidor dice qué grietas hay muy cerca; el tesoro se gana escarbando ----------
 let explorando = false;
 async function explorar(tx, ty) {
   if (explorando) return;
@@ -264,15 +265,27 @@ async function explorar(tx, ty) {
   const d = await api('explorar', { x: tx, y: ty });
   explorando = false;
   if (d.error) return;
-  E.cerca = d.cerca;
+  const nuevas = (d.grietas || []).filter(g => !E.grietas.some(v => v.x === g.x && v.y === g.y));
+  E.grietas = d.grietas || [];
+  if (nuevas.length) toast('🕳️ ¡Una grieta en el suelo! Tócala para escarbar');
+}
+const DURACION_CAVA = 2.4;   // segundos de animación
+function irAGrieta(g) { yo.ruta = []; irA(g.x, g.y, () => { yo.cava = { g, t: 0 }; }); }
+async function terminarCava() {
+  const g = yo.cava.g;
+  const [tx, ty] = casillaDe(), d = await api('escarbar', { x: tx, y: ty });   // se manda dónde está parado, no dónde está la grieta
+  yo.cava = null;
+  if (d.error) return;
   for (const h of d.hallados || []) {
     E.hallados.push(h);
+    E.grietas = E.grietas.filter(v => !(v.x === h.x && v.y === h.y));
     if (E.objetivo && E.objetivo.x === h.x && E.objetivo.y === h.y) E.objetivo = null;
     celebrar();
     const p = aPantalla(yo.px, yo.py - 60);
     confeti(p[0], p[1]);
-    toast(`🎁 ¡Tesoro! +${h.puntos} ⭐`);
+    toast(`🎁 ¡Tesoro! +${h.puntos} 🪙`);
   }
+  if (!(d.hallados || []).length) { E.grietas = E.grietas.filter(v => v !== g); toast('Aquí ya no hay nada'); }
   brujula();
 }
 const aPantalla = (x, y) => [(x - cam.x) * z, (y - cam.y) * z];
@@ -317,7 +330,9 @@ function brujula() {
 //  Bucle: movimiento y dibujo
 // ======================================================================
 function actualizar(dt) {
+  moverMascota(dt); moverEstela(dt);
   if (yo.fiesta > 0) yo.fiesta -= dt;
+  if (yo.cava) { yo.anda = false; if ((yo.cava.t += dt) >= DURACION_CAVA && !yo.cava.fin) { yo.cava.fin = true; terminarCava(); } return; }
   if (!yo.ruta.length) { yo.anda = false; return; }
   const [tx, ty] = yo.ruta[0], ox = (tx + .5) * T, oy = (ty + .5) * T;
   const dx = ox - yo.px, dy = oy - yo.py, d = Math.hypot(dx, dy), paso = VEL * dt;
@@ -352,6 +367,7 @@ function dibujar(ms) {
   }
   for (const n of M.npcs) { const x = (n.x + .5) * T, y = (n.y + .5) * T; if (vis(x, y)) lista.push({ y, t: 1, n, x }); }
   lista.push({ y: yo.py, t: 2 });
+  if (YO.equipo?.mascota) lista.push({ y: mas.y, t: 3 });
   lista.sort((a, b) => a.y - b.y);
 
   // Marcas en el suelo: tesoros ya hallados, destello cercano y destino de la brújula
@@ -365,7 +381,8 @@ function dibujar(ms) {
     cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill();
     cx.drawImage(emoji('✨', T * .8), x - T * .5, y - T * .55, T, T);
   };
-  if (E.cerca) brillo(E.cerca, false);
+  for (const g of E.grietas) dibujarGrieta(g, ms);
+  dibujarEstela();
   if (E.objetivo) brillo(E.objetivo, true);
 
   for (const o of lista) {
@@ -373,8 +390,41 @@ function dibujar(ms) {
       const tam = o.a[3] * T, c = emoji(o.a[2], tam), l = tam * 1.3;
       cx.drawImage(c, o.x - l / 2, o.y - tam * .5 - l / 2, l, l);
     } else if (o.t === 1) dibujarNpc(o.n, ms);
+    else if (o.t === 3) dibujarMascota();
     else dibujarJugador(ms);
   }
+  if (yo.cava) dibujarPala(ms);
+}
+
+// Grieta: líneas oscuras en el suelo con un resplandor dorado que sale de dentro. Al escarbar se abre y levanta polvo.
+function dibujarGrieta(g, ms) {
+  const x = (g.x + .5) * T, y = (g.y + .5) * T + T * .1;
+  if (x < cam.x - T * 2 || x > cam.x + VW + T * 2 || y < cam.y - T * 2 || y > cam.y + VH + T * 2) return;
+  const k = yo.cava && yo.cava.g === g ? 1 + yo.cava.t / DURACION_CAVA * .7 : 1, pul = .5 + .5 * Math.sin(ms / 400);
+  const gr = cx.createRadialGradient(x, y, 1, x, y, T * .7 * k);
+  gr.addColorStop(0, `rgba(255,214,90,${.25 + .35 * pul})`); gr.addColorStop(1, 'rgba(255,214,90,0)');
+  cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, T * .7 * k, 0, 7); cx.fill();
+  const ramas = [[-1, -.2, -.5, .4], [1, .1, .6, -.3], [-.3, 1, .1, .6], [.4, -1, .5, -.55]];
+  cx.lineCap = 'round'; cx.lineJoin = 'round';
+  for (const [w, c] of [[5, '#2b1a0e'], [2, '#7a5530']]) {
+    cx.strokeStyle = c; cx.lineWidth = w * k; cx.beginPath();
+    for (const [ax, ay, bx, by] of ramas) {
+      const l = T * .42 * k;
+      cx.moveTo(x, y); cx.lineTo(x + ax * l * .5, y + ay * l * .5); cx.lineTo(x + ax * l * .6 + bx * l * .35, y + ay * l * .6 + by * l * .35); cx.lineTo(x + ax * l, y + ay * l);
+    }
+    cx.stroke();
+  }
+}
+
+function dibujarPala(ms) {
+  const { g, t } = yo.cava, x = (g.x + .5) * T, y = (g.y + .5) * T, golpe = Math.abs(Math.sin(t * Math.PI * 1.7));
+  for (let i = 0; i < 7; i++) {   // polvo que sube
+    const f = (t * 1.4 + i / 7) % 1, dx = Math.sin(i * 2.3) * T * .5 * f;
+    cx.fillStyle = `rgba(150,110,70,${.6 * (1 - f)})`; cx.beginPath(); cx.arc(x + dx, y - f * T * .9, 3 + 5 * f, 0, 7); cx.fill();
+  }
+  cx.save(); cx.translate(x + T * .35, y - T * .25); cx.rotate(-.9 + golpe * 1.1);
+  cx.drawImage(emoji('⛏️', T * .9), -T * .45, -T * .85, T * .9, T * .9);
+  cx.restore();
 }
 
 function sombra(x, y, w) {
@@ -411,13 +461,92 @@ function dibujarJugador(ms) {
   const pose = yo.fiesta > 0 ? (Math.floor(ms / 220) % 2 ? 'cheer1' : 'cheer0') : yo.anda ? 'walk' + (Math.floor(yo.t * 10) % 8) : 'idle';
   const im = sprite(YO.avatar, pose, 0) || sprite(YO.avatar, 'idle', 0);
   if (!im) return;
-  const w = 64, h = 85, x = yo.px, y = yo.py + T * .3;
+  const w = 64, h = 85, x = yo.px, y = yo.py + T * .3 + (yo.cava ? Math.abs(Math.sin(yo.cava.t * Math.PI * 1.7)) * 4 : 0);
   sombra(x, y, 22);
   cx.save(); cx.translate(x, y);
   if (yo.izq) cx.scale(-1, 1);
+  ponerAcc(cx, YO.equipo, DETRAS, YO.avatar);
   if (YO.marco) { cx.shadowColor = AURA[YO.marco] || '#fff'; cx.shadowBlur = 14; }
   cx.drawImage(im, -w / 2, -h, w, h);
+  cx.shadowBlur = 0;
+  ponerAcc(cx, YO.equipo, DELANTE, YO.avatar);
   cx.restore();
+}
+
+// ======================================================================
+//  Accesorios de la tienda (SVG en assets/accesorios/<ranura>/<clave>.svg dibujados sobre el personaje)
+// ======================================================================
+// Cada accesorio se "clava" por un punto de su dibujo (el SVG mide 100×100) en un punto del personaje:
+//   ANC[ranura][clave] = [tamaño, ax, ay, desplazamiento x, y]  → tamaño = ancho en el juego del cuadro de 100 u. (el personaje mide 64 de ancho);
+//   (ax, ay) = punto del dibujo que va sobre el punto de la ranura (la base del sombrero, el centro de los lentes, el cuello, el agarre de la mano).
+const ANC = {
+  cabeza: { corona: [40, 50, 76], chistera: [48, 50, 68], gorra: [50, 51, 68], paja: [50, 50, 68], hongo: [44, 50, 76], casco: [40, 50, 72], birrete: [46, 50, 70], calabaza: [42, 50, 80], loro: [36, 50, 84], estrella: [36, 50, 88], flor: [26, 50, 60, 8, 3], lazo: [28, 50, 62, 8, 1] },
+  cara: { gafas: [28, 50, 50], sol: [27, 50, 53], buceo: [33, 50, 52], mascara: [27, 50, 50], curita: [18, 50, 51, 4, 6] },
+  cuello: { liston: [30, 50, 46], bufanda: [30, 50, 46], cascabel: [26, 50, 40], collar: [30, 50, 44], llave: [28, 50, 32], amuleto: [28, 50, 30], medalla: [28, 50, 34], diamante: [28, 50, 28] },
+  mano: { helado: [36, 50, 72], balon: [28, 24, 56], globo: [38, 50, 78], libro: [30, 30, 64], linterna: [38, 50, 66], mapa: [32, 26, 62], pocion: [30, 34, 64], cana: [46, 38, 70], telescopio: [36, 38, 66], arco: [42, 57, 50], escudo: [32, 24, 52], varita: [40, 28, 83], espada: [40, 50, 80], tridente: [46, 50, 66] },
+  espalda: { mochila: [40, 50, 50], maleta: [38, 50, 50], tambor: [38, 50, 50], violin: [46, 50, 50], guitarra: [54, 50, 50], paracaidas: [56, 50, 56] },
+};
+// Puntos de cada ranura (respecto a los pies, el sprite se dibuja de 64×85) medidos sobre cada personaje:
+// cabeza = donde se apoya el sombrero (línea de la frente), cara = entre los ojos, cuello = base del cuello, mano = puño derecho, espalda = centro de la espalda. k = ancho relativo de la cabeza.
+const PUNTOS = {
+  aventurero: { cabeza: [0, -52], cara: [.3, -41.3], cuello: [0, -29], mano: [15, -11], espalda: [-17, -34], k: 1 },
+  aventurera: { cabeza: [.5, -51], cara: [.7, -41.7], cuello: [.5, -29], mano: [14, -10], espalda: [-17, -34], k: 1 },
+  hombre: { cabeza: [.5, -52], cara: [.8, -41.3], cuello: [.5, -29], mano: [13, -10], espalda: [-17, -34], k: 1 },
+  mujer: { cabeza: [.5, -52], cara: [.7, -41.7], cuello: [.5, -28], mano: [15, -10], espalda: [-17, -34], k: 1.02 },
+  robot: { cabeza: [1, -53], cara: [1.3, -42.7], cuello: [1, -28], mano: [16, -12], espalda: [-17, -34], k: .88 },
+  zombi: { cabeza: [1, -50], cara: [1.3, -41], cuello: [1, -29], mano: [15, -10], espalda: [-17, -34], k: 1 },
+};
+const accImg = (tipo, clave) => img(`assets/accesorios/${tipo}/${clave}.svg`);
+const DETRAS = ['espalda'], DELANTE = ['cuello', 'cara', 'cabeza', 'mano'];
+function ponerAcc(g, eq, ranuras, pj) {   // g ya está trasladado a los pies del personaje y espejado según hacia dónde mira
+  const P = PUNTOS[pj] || PUNTOS.aventurero;
+  for (const k of ranuras) {
+    const a = eq?.[k];
+    if (!a) continue;
+    const im = accImg(k, a.clave), anc = ANC[k]?.[a.clave];
+    if (!anc || !listo(im)) continue;
+    const s = anc[0] * (k === 'cabeza' || k === 'cara' ? P.k : 1), [x, y] = P[k];
+    g.drawImage(im, x + (anc[3] || 0) - anc[1] * s / 100, y + (anc[4] || 0) - anc[2] * s / 100, s, s);
+  }
+}
+
+// Mascota: te sigue con un pequeño retraso y salta mientras caminas.
+const mas = { x: 0, y: 0, der: false, mov: false, t: 0, listo: false };
+function moverMascota(dt) {
+  if (!YO.equipo?.mascota) { mas.listo = false; return; }
+  const tx = yo.px + (yo.izq ? 34 : -34), ty = yo.py + 12;
+  if (!mas.listo || Math.hypot(tx - mas.x, ty - mas.y) > T * 6) { mas.x = tx; mas.y = ty; mas.listo = true; }
+  const ox = mas.x, oy = mas.y, k = 1 - Math.exp(-5 * dt);
+  mas.x += (tx - mas.x) * k; mas.y += (ty - mas.y) * k;
+  mas.mov = Math.hypot(mas.x - ox, mas.y - oy) > 8 * dt;
+  if (Math.abs(mas.x - ox) > .05) mas.der = mas.x > ox;
+  mas.t += dt;
+}
+function dibujarMascota() {
+  const a = YO.equipo?.mascota, im = a && accImg('mascota', a.clave);
+  if (!im || !listo(im)) return;
+  const s = 34, salto = mas.mov ? Math.abs(Math.sin(mas.t * 12)) * 6 : Math.sin(mas.t * 2.5) * 1.2;
+  sombra(mas.x, mas.y + 2, 10);
+  cx.save(); cx.translate(mas.x, mas.y - 10 - salto);
+  if (mas.der) cx.scale(-1, 1);
+  cx.drawImage(im, -s / 2, -s / 2, s, s);
+  cx.restore();
+}
+
+// Estela: partículas que quedan detrás al caminar.
+const estela = [];
+function moverEstela(dt) {
+  const e = YO.equipo?.estela?.clave;
+  if (e && yo.anda && (yo.sig = (yo.sig || 0) - dt) <= 0) {
+    yo.sig = .1;
+    estela.push({ x: yo.px + (Math.random() - .5) * 14, y: yo.py + T * .3, vx: (Math.random() - .5) * 18, vy: -12 - Math.random() * 14, v: 1, e, s: [12, 16, 20][Math.random() * 3 | 0] });
+  }
+  for (const p of estela) { p.x += p.vx * dt; p.y += p.vy * dt; p.v -= dt * 1.1; }
+  while (estela.length && estela[0].v <= 0) estela.shift();
+}
+function dibujarEstela() {
+  for (const p of estela) { const im = accImg('estela', p.e); if (!listo(im)) continue; cx.globalAlpha = clamp(p.v, 0, 1); cx.drawImage(im, p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
+  cx.globalAlpha = 1;
 }
 
 let ultimo = 0;
@@ -433,8 +562,9 @@ function bucle(ms) {
 //  Toques y teclado
 // ======================================================================
 cv.addEventListener('click', e => {
-  if (hojaAbierta()) return;
+  if (hojaAbierta() || yo.cava) return;
   const wx = cam.x + e.clientX / z, wy = cam.y + e.clientY / z;
+  for (const g of E.grietas) if (Math.hypot(wx - (g.x + .5) * T, wy - (g.y + .5) * T) < T * .8) return irAGrieta(g);
   for (const n of M.npcs) {
     const nx = (n.x + .5) * T, ny = (n.y + .5) * T + T * .3;
     if (Math.abs(wx - nx) < T * .6 && wy > ny - 90 && wy < ny + 14) return irAPersonaje(n);
@@ -445,7 +575,7 @@ cv.addEventListener('click', e => {
 });
 addEventListener('keydown', e => {
   const d = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[e.key];
-  if (!d || hojaAbierta()) return;
+  if (!d || hojaAbierta() || yo.cava) return;
   e.preventDefault();
   const [x, y] = casillaDe();
   if (libre(x + d[0], y + d[1])) irA(x + d[0], y + d[1]);
@@ -477,8 +607,9 @@ async function hablar(n) {
 
 const CAT = { mate: '🧮 Mates', lenguaje: '📚 Lenguaje', logica: '🧩 Lógica', acertijo: '🦉 Acertijo' };
 function problema(n, d) {
+  if (d.cuenta) return cuaderno(n, d);
   abrir(`${cabeza(n)}<p class="globo">${esc(n.pide)}</p>
-    <div class="pregunta"><span class="pill">${CAT[d.categoria]} · hasta ${d.pts} ⭐</span><h3>${esc(d.texto)}</h3></div>
+    <div class="pregunta"><span class="pill">${CAT[d.categoria]} · hasta ${d.pts} 🪙</span><h3>${esc(d.texto)}</h3></div>
     <div class="opciones">${d.opciones.map((o, i) => `<button class="opcion" data-i="${i}">${esc(o)}</button>`).join('')}</div><p class="error" id="msg"></p>`, true);
   const caja = $('#hoja .opciones');
   caja.onclick = async e => {
@@ -496,16 +627,77 @@ function problema(n, d) {
     }
     todas[r.correcta].classList.add('bien');
     if (!r.ok) b.classList.add('mal');
-    E.npcs[r.npc] = false;
-    if (r.ok) celebrar();
-    if (r.objetivo) { E.objetivo = r.objetivo; brujula(); }
-    const sinV = !r.ok && r.yo.vidas <= 0;
-    $('#msg').insertAdjacentHTML('beforebegin', `<div class="dato ${r.ok ? '' : 'aviso'}"><b>${r.ok ? '¡Muy bien! Me ayudaste muchísimo 🎉' : 'Esta era difícil. ¡Gracias por intentarlo!'}</b>
-      ${r.puntos ? `<br>+${r.puntos} ⭐` : ''}${r.tope ? '<br><small>Hoy ya ganaste muchos puntos con cuentas. ¡Prueba con otros personajes!</small>' : ''}
-      <br><i>${esc(r.explicacion)}</i>${!r.ok && !r.yo.inf ? '<br>💔 Perdiste una vida.' : ''}${sinV ? '<br>😴 <b>¡Te quedaste sin vidas!</b> Lee una historia con atención para recuperarlas: habla con Clara en la plaza o con un lector.' : ''}${r.objetivo ? '<br>🧭 <b>¡Mira la brújula!</b> Te señala dónde hay un tesoro escondido.' : ''}</div>
-      <button class="btn grande" data-cerrar>Seguir explorando</button>`);
-    $('#msg').remove();
+    cierre(r);
   };
+}
+
+// Pantalla final de un problema (opciones o cuenta): puntos, explicación, vidas y brújula.
+function cierre(r) {
+  E.npcs[r.npc] = false;
+  if (r.ok) celebrar();
+  if (r.objetivo) { E.objetivo = r.objetivo; brujula(); }
+  const sinV = !r.ok && r.yo.vidas <= 0;
+  $('#msg').insertAdjacentHTML('beforebegin', `<div class="dato ${r.ok ? '' : 'aviso'}"><b>${r.ok ? '¡Muy bien! Me ayudaste muchísimo 🎉' : 'Esta era difícil. ¡Gracias por intentarlo!'}</b>
+    ${r.puntos ? `<br>+${r.puntos} 🪙` : ''}${r.tope ? '<br><small>Hoy ya ganaste muchos puntos con cuentas. ¡Prueba con otros personajes!</small>' : ''}
+    <br><i>${esc(r.explicacion)}</i>${!r.ok && !r.yo.inf ? '<br>💔 Perdiste una vida.' : ''}${sinV ? '<br>😴 <b>¡Te quedaste sin vidas!</b> Lee una historia con atención para recuperarlas: habla con Clara en la plaza o con un lector.' : ''}${r.objetivo ? '<br>🧭 <b>¡Mira la brújula!</b> Te señala dónde hay un tesoro escondido.' : ''}</div>
+    <button class="btn grande" data-cerrar>Seguir explorando</button>`);
+  $('#msg').remove();
+}
+
+// Cuenta escrita como en un cuaderno cuadriculado. Suma, resta y multiplicación se escriben de derecha a izquierda (primero las unidades);
+// la división, de izquierda a derecha. Se puede tocar una casilla para escribir en ella.
+function cuaderno(n, d) {
+  const { a, b, op, cols } = d.cuenta, div = op === '÷', A = String(a), B = String(b);
+  const W = Math.max(A.length, B.length + 1, cols);
+  const cel = (t = '') => `<span class="c">${t}</span>`;
+  const fila = txt => [...txt.padStart(W)].map(c => cel(c.trim())).join('');
+  const casillas = `<span class="rs">${Array.from({ length: cols }, (_, i) => `<button class="c" data-k="${i}"></button>`).join('')}</span>`;
+  const hoja = div
+    ? `<div class="cuaderno div"><div class="dividendo">${[...A].map(c => cel(c)).join('')}</div><div class="divisor"><div class="ln">${[...B].map(c => cel(c)).join('')}</div><div class="ln" id="cresp">${casillas}</div></div></div>`
+    : `<div class="cuaderno"><div class="ln">${fila(A)}</div><div class="ln">${fila(op + B.padStart(W - 1))}</div><div class="raya"></div><div class="ln" id="cresp">${cel().repeat(W - cols)}${casillas}</div></div>`;
+  abrir(`${cabeza(n)}<p class="globo">${esc(n.pide)}</p>
+    <div class="pregunta"><span class="pill">${CAT.mate} · hasta ${d.pts} 🪙</span><h3>Resuelve la cuenta</h3></div>${hoja}
+    <p class="error" id="msg"></p>
+    <div class="tecl" id="teclado">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-t="${k}">${k}</button>`).join('')}<button data-t="b">⌫</button><button data-t="0">0</button><button data-t="ok" class="ok">✔</button></div>`, true);
+  const hs = [...$('#cresp').querySelectorAll('button.c')], val = Array(cols).fill(''), dir = div ? 1 : -1;
+  let act = div ? 0 : cols - 1, ocupado = false;
+  const valor = () => {
+    const f = val.findIndex(x => x), l = val.map(x => !!x).lastIndexOf(true);
+    return f < 0 || val.slice(f, l + 1).some(x => !x) ? null : +val.slice(f, l + 1).join('');
+  };
+  const pintar = () => { hs.forEach((h, i) => { h.textContent = val[i]; h.classList.toggle('act', i === act); }); $('#teclado .ok').disabled = valor() === null; };
+  const tecla = async t => {
+    if (ocupado) return;
+    if (t === 'b') { if (!val[act]) act = clamp(act - dir, 0, cols - 1); val[act] = ''; }
+    else if (t === 'ok') {
+      const v = valor();
+      if (v === null) return;
+      ocupado = true;
+      const r = await api('responder', { respuesta: v });
+      if (r.error) return abrir(`<p>${esc(r.error)}</p><button class="btn" data-cerrar>Cerrar</button>`);
+      if (!r.final) {
+        ocupado = false; val.fill(''); act = div ? 0 : cols - 1;
+        $('#cresp').classList.add('sacude'); setTimeout(() => $('#cresp')?.classList.remove('sacude'), 400);
+        $('#msg').textContent = '¡Casi! Revisa tu cuenta otra vez (ganarás la mitad de los puntos).';
+      } else {
+        $('#teclado').remove();
+        $('#cresp').classList.add(r.ok ? 'bien' : 'mal');
+        cierre(r);
+        return;
+      }
+    } else { val[act] = t; act = clamp(act + dir, 0, cols - 1); }
+    pintar();
+  };
+  $('#hoja').onclick = e => {
+    const k = e.target.closest('[data-k]'), t = e.target.closest('[data-t]');
+    if (k) { act = +k.dataset.k; pintar(); } else if (t) tecla(t.dataset.t);
+  };
+  const teclas = e => {
+    if (!$('#teclado')) return removeEventListener('keydown', teclas);
+    if (/^\d$/.test(e.key)) tecla(e.key); else if (e.key === 'Backspace') tecla('b'); else if (e.key === 'Enter') tecla('ok');
+  };
+  addEventListener('keydown', teclas);
+  pintar();
 }
 
 // ---------- Lectura en voz alta ----------
@@ -556,7 +748,7 @@ function resultado(d) {
     <div class="estrellas">${'⭐'.repeat(est)}${'☆'.repeat(3 - est)}</div>
     <p class="grande">${d.bien} de ${d.total} correctas (${d.pct}%)</p>
     ${d.ppm ? `<div class="dato">🗣️ Leíste a <b>${d.ppm}</b> palabras por minuto</div>` : d.muy_rapido ? '<div class="dato aviso">Parece que leíste muy rápido. La próxima vez léelo con calma y en voz alta.</div>' : ''}
-    <p>${d.puntos ? `+${d.puntos} ⭐` : 'Esta vez no ganaste puntos nuevos.'}${d.vidas_ganadas ? ` · ❤️ +${d.vidas_ganadas}` : ''}</p>
+    <p>${d.puntos ? `+${d.puntos} 🪙` : 'Esta vez no ganaste puntos nuevos.'}${d.vidas_ganadas ? ` · ❤️ +${d.vidas_ganadas}` : ''}</p>
     ${d.inf ? '<div class="dato">♾️ <b>¡Lectura perfecta! Vidas ilimitadas por 3 minutos.</b></div>' : d.aprobado ? (d.vidas_ganadas ? '' : '<div class="dato">Esta lectura ya la habías superado: releer no da vidas, pero sí práctica.</div>') : '<div class="dato aviso">💔 Perdiste una vida. Lee con calma y vuelve a intentarlo: ¡comprender el texto es la clave!</div>'}
     ${fallos ? `<details open><summary>Para repasar</summary><ul class="repaso">${fallos}</ul></details>` : ''}
     <button class="btn grande" data-cerrar>Seguir explorando</button>`, true);
@@ -574,7 +766,7 @@ $('#b-diario').onclick = async () => {
     <p class="grande">🤝 Personajes ayudados: <b>${d.ayudados}</b> de ${d.total_npcs}</p>
     <p class="grande">📖 Lecturas: <b>${d.lecturas}</b></p>
     ${fila('🧮', 'Mates', 'mate')}${fila('📚', 'Lenguaje', 'lenguaje')}${fila('🧩', 'Lógica', 'logica')}${fila('🦉', 'Acertijos', 'acertijo')}
-    <p class="mini">Los personajes con ❗ necesitan ayuda. ¡Los tesoros se esconden por todo el mapa!</p>`);
+    <p class="mini">Los personajes con ❗ necesitan ayuda. Busca grietas 🕳️ en el suelo y escarba para hallar tesoros.</p>`);
 };
 
 $('#b-mapa').onclick = () => {
@@ -596,35 +788,70 @@ $('#b-mapa').onclick = () => {
 };
 
 // ---------- Tienda ----------
+const TABS = [['avatar', 'assets/personajes/aventurero/idle.png', 'Personaje'], ['marco', '', 'Marco'], ['cabeza', 'assets/accesorios/cabeza/gorra.svg', 'Cabeza'], ['cara', 'assets/accesorios/cara/gafas.svg', 'Cara'], ['cuello', 'assets/accesorios/cuello/bufanda.svg', 'Cuello'], ['mano', 'assets/accesorios/mano/varita.svg', 'Mano'], ['espalda', 'assets/accesorios/espalda/mochila.svg', 'Espalda'], ['mascota', 'assets/accesorios/mascota/perro.svg', 'Mascota'], ['estela', 'assets/accesorios/estela/destellos.svg', 'Estela']];
+const NINGUNO = '<svg class="emo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#b9b3a0" stroke-width="2.4"/><path d="M6 18L18 6" stroke="#b9b3a0" stroke-width="2.4" stroke-linecap="round"/></svg>';
+
+// Vista previa del personaje con lo puesto y, si hay un artículo elegido, probándoselo.
+function vistaPrevia(sel, intento = 0) {
+  const c = $('#vista');
+  if (!c) return;
+  const g = c.getContext('2d'), eq = { ...(YO.equipo || {}) };
+  let pj = YO.avatar, marco = YO.marco;
+  if (sel?.tipo === 'avatar') pj = sel.clave;
+  else if (sel?.tipo === 'marco') marco = sel.clave;
+  else if (sel) eq[sel.tipo] = sel.id ? { clave: sel.clave } : undefined;
+  g.clearRect(0, 0, c.width, c.height);
+  const im = sprite(pj, 'idle', 0);
+  const falta = Object.entries(eq).some(([t, a]) => a && !listo(accImg(t, a.clave)));
+  if ((!im || falta) && intento < 20) setTimeout(() => $('#vista') === c && vistaPrevia(sel, intento + 1), 100);   // las imágenes aún cargan
+  if (!im) return;
+  const k = 1.75;
+  g.save(); g.translate(c.width / 2, c.height - 14); g.scale(k, k);
+  const dib = (t, dx, dy, s) => { const i = eq[t] && accImg(t, eq[t].clave); if (i && listo(i)) g.drawImage(i, dx - s / 2, dy - s / 2, s, s); };
+  g.globalAlpha = .7; for (const [dx, dy, s] of [[-26, -4, 16], [-34, -16, 12], [-20, -24, 10]]) dib('estela', dx, dy, s); g.globalAlpha = 1;
+  dib('mascota', -31, -13, 30);
+  ponerAcc(g, eq, DETRAS, pj);
+  if (marco) { g.shadowColor = AURA[marco] || '#fff'; g.shadowBlur = 14; }
+  g.drawImage(im, -32, -85, 64, 85);
+  g.shadowBlur = 0;
+  ponerAcc(g, eq, DELANTE, pj);
+  g.restore();
+}
+
 $('#b-tienda').onclick = async () => {
   const d = await api('tienda');
-  const marcoNinguno = { id: 0, tipo: 'marco', clave: '', nombre: 'Sin marco', costo: 0, tengo: 1 };
-  const items = [marcoNinguno, ...d.items];
-  let sel = null;
+  let tab = 'cabeza', sel = null;
+  const ninguno = t => ({ id: 0, tipo: t, clave: '', nombre: t === 'marco' ? 'Sin marco' : 'Nada', costo: 0, tengo: 1, emoji: '' });
+  const puesto = it => it.tipo === 'avatar' ? YO.avatar === it.clave : it.tipo === 'marco' ? (YO.marco || '') === it.clave : it.id ? YO.equipo?.[it.tipo]?.clave === it.clave : !YO.equipo?.[it.tipo];
   const pintar = () => {
-    const celda = it => {
-      const puesto = it.tipo === 'avatar' ? YO.avatar === it.clave : (YO.marco || '') === it.clave;
-      return `<button class="item ${sel === it ? 'sel' : ''} ${puesto ? 'puesto' : ''}" data-i="${items.indexOf(it)}">
-        ${it.tipo === 'avatar' ? av(it.clave, null) : (it.clave ? av(YO.avatar, it.clave) : '<span class="av"><span>🚫</span></span>')}
-        <small>${it.tengo ? (puesto ? '✔ Puesto' : 'Tuyo') : '⭐ ' + it.costo}</small></button>`;
-    };
-    let acc = '<p class="mini">Toca un artículo</p>';
-    if (sel) acc = !sel.tengo
-      ? (YO.puntos >= sel.costo ? `<button class="btn grande" id="accion">Comprar por ⭐ ${sel.costo}</button>` : `<p class="error">Te faltan ${sel.costo - YO.puntos} ⭐. ¡Sigue ayudando a los vecinos!</p>`)
-      : `<button class="btn grande" id="accion">Usar ${esc(sel.nombre)}</button>`;
-    abrir(`<h2>🛍️ Tienda</h2><p>Tienes <b>⭐ ${YO.puntos}</b></p>
-      <h3>Personajes</h3><div class="rejilla-items">${items.filter(i => i.tipo === 'avatar').map(celda).join('')}</div>
-      <h3>Marcos</h3><div class="rejilla-items">${items.filter(i => i.tipo === 'marco').map(celda).join('')}</div>
-      <div class="accion">${acc}</div>`);
-    $('#hoja').querySelectorAll('.item').forEach(b => b.onclick = () => { sel = items[+b.dataset.i]; pintar(); });
+    const lista = [...(tab === 'avatar' ? [] : [ninguno(tab)]), ...d.items.filter(i => i.tipo === tab)];
+    if (sel && sel.tipo !== tab) sel = null;
+    const celda = it => `<button class="item ${sel === it ? 'sel' : ''} ${puesto(it) ? 'puesto' : ''}" data-i="${lista.indexOf(it)}" title="${esc(it.nombre)}">
+      ${it.tipo === 'avatar' ? av(it.clave, null) : it.tipo === 'marco' ? (it.clave ? av(YO.avatar, it.clave) : '<span class="av">' + NINGUNO + '</span>') : (it.id ? `<img class="emo" src="assets/accesorios/${it.tipo}/${esc(it.clave)}.svg" alt="">` : NINGUNO)}
+      <small>${it.id ? (it.tengo ? (puesto(it) ? '✔' : 'Tuyo') : '🪙 ' + it.costo) : (puesto(it) ? '✔' : 'Quitar')}</small></button>`;
+    let info = '<p class="mini">Toca un artículo para probártelo</p>';
+    if (sel) {
+      const btn = !sel.tengo
+        ? (YO.puntos >= sel.costo ? `<button class="btn" id="accion">Comprar 🪙 ${sel.costo}</button>` : `<p class="error">Te faltan ${sel.costo - YO.puntos} 🪙</p>`)
+        : `<button class="btn" id="accion">${puesto(sel) && sel.id && sel.tipo !== 'avatar' ? 'Quitar' : 'Usar'}</button>`;
+      info = `<p><b>${esc(sel.nombre)}</b></p>${btn}`;
+    }
+    abrir(`<h2>🛍️ Tienda <small class="mini">· tienes 🪙 ${YO.puntos}</small></h2>
+      <div class="tienda"><div class="chips">${TABS.map(([k, ic, n]) => `<button class="chip ${k === tab ? 'on' : ''}" data-t="${k}">${ic ? `<img src="${ic}" alt="">` : ''}${n}</button>`).join('')}</div>
+      <div class="tienda-top"><canvas id="vista" width="150" height="170"></canvas><div class="tienda-info">${info}</div></div>
+      <div class="rejilla-items">${lista.map(celda).join('')}</div></div>`);
+    vistaPrevia(sel);
+    $('#hoja').querySelectorAll('.chip').forEach(b => b.onclick = () => { tab = b.dataset.t; sel = null; pintar(); });
+    $('#hoja').querySelectorAll('.item').forEach(b => b.onclick = () => { sel = lista[+b.dataset.i]; pintar(); });
     $('#accion')?.addEventListener('click', async () => {
+      const quitar = puesto(sel) && sel.id && sel.tipo !== 'avatar';
       if (!sel.tengo) {
         const r = await api('comprar', { id: sel.id });
         if (r.error) return toast(r.error);
         sel.tengo = 1;
         toast('🛍️ ¡Comprado!');
       }
-      await api('equipar', { id: sel.id });
+      await api('equipar', quitar ? { id: 0, tipo: sel.tipo } : { id: sel.id, tipo: sel.tipo });
       pintar();
     });
   };
@@ -639,7 +866,7 @@ $('#b-salir').onclick = async () => { await api('salir', {}); location.href = 'i
 async function elegirPersonaje() {
   const d = await api('tienda');
   const libres = d.items.filter(i => i.tipo === 'avatar' && i.tengo);
-  abrir(`<h2>¡Elige tu personaje!</h2><p>Podrás cambiarlo cuando quieras en la tienda 🛍️ (y desbloquear más con tus ⭐).</p>
+  abrir(`<h2>¡Elige tu personaje!</h2><p>Podrás cambiarlo cuando quieras en la tienda 🛍️ (y desbloquear más con tus 🪙).</p>
     <div class="pjs">${libres.map(i => `<button class="pj" data-id="${i.id}"><img src="assets/personajes/${esc(i.clave)}/idle.png" alt=""><b>${esc(i.nombre)}</b></button>`).join('')}</div>`, true);
   $('#hoja .cerrar').remove();
   $('#hoja .pjs').onclick = async e => {
@@ -669,7 +896,7 @@ async function iniciar() {
   ajustar();
   const [mu, es] = await Promise.all([api('mundo'), api('estado')]);
   if (mu.error || es.error) return abrir(`<p>${esc(mu.error || es.error)}</p>`);
-  M = mu.mundo; N = M.n; E = es; E.cerca = null;
+  M = mu.mundo; N = M.n; E = es; E.grietas = [];
   explorado = new Uint8Array(N * N);
   cargarExp();
   for (const n of M.npcs) for (const p of ['idle', 'think']) img(poseSrc(n.sprite, p));

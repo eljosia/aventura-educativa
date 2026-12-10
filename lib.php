@@ -51,8 +51,10 @@ function alumno(): ?array {
     return $id ? (q('SELECT a.*, g.maestro_id FROM alumnos a JOIN grupos g ON g.id=a.grupo_id WHERE a.id=?', [$id])->fetch() ?: null) : null;
 }
 
-// Nivel por experiencia (XP = puntos ganados en total): nivel 2 a los 10 XP, 3 a los 40, 4 a los 90, 5 a los 160...
-function nivel_de(int $xp): int { return 1 + (int)floor(sqrt($xp / 10)); }
+// Nivel por experiencia (XP = puntos_total, nunca se gasta): XP para el nivel n = 4·(n-1)²  → nivel 5 a 64 XP, 10 a 324, 30 a 3364.
+function nivel_de(int $xp): int { return 1 + (int)floor(sqrt($xp / 4)); }
+// Estrellas (logro, no se gastan): 1 por cada 5 niveles. Las monedas 🪙 son `puntos`, que sí se gastan en la tienda.
+function estrellas_de(int $nivel): int { return intdiv($nivel, 5); }
 
 function yo(int $aid): array {
     // A los REGEN_MIN minutos de haber perdido la primera vida se recuperan todas.
@@ -60,10 +62,22 @@ function yo(int $aid): array {
     $y = q('SELECT id,nombre,avatar,marco,puntos,vidas,puntos_total xp,
             GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),inf_hasta),0)) inf,
             IF(vidas_desde IS NULL,0,GREATEST(0,TIMESTAMPDIFF(SECOND,NOW(),vidas_desde + INTERVAL ? MINUTE))) regen FROM alumnos WHERE id=?', [REGEN_MIN, $aid])->fetch();
+    $y['equipo'] = q('SELECT e.tipo, a.clave FROM equipado e JOIN articulos a ON a.id=e.articulo_id WHERE e.alumno_id=?', [$aid])->fetchAll(PDO::FETCH_UNIQUE);   // tipo => [clave]
     $y['nivel'] = nivel_de((int)$y['xp']);
-    $y['xp_ini'] = 10 * ($y['nivel'] - 1) ** 2;
-    $y['xp_sig'] = 10 * $y['nivel'] ** 2;
+    $y['estrellas'] = estrellas_de($y['nivel']);
+    $y['xp_ini'] = 4 * ($y['nivel'] - 1) ** 2;
+    $y['xp_sig'] = 4 * $y['nivel'] ** 2;
     return $y;
+}
+
+// Agrega a la tienda los accesorios de accesorios.php que aún no estén (se puede llamar varias veces).
+function sembrar_accesorios(): int {
+    $n = 0;
+    foreach (require __DIR__ . '/accesorios.php' as [$tipo, $clave, $nombre, $costo])
+        if (!q('SELECT 1 FROM articulos WHERE tipo=? AND clave=?', [$tipo, $clave])->fetch()) {
+            q('INSERT INTO articulos (tipo,clave,nombre,costo) VALUES (?,?,?,?)', [$tipo, $clave, $nombre, $costo]); $n++;
+        }
+    return $n;
 }
 
 function perder_vida(int $aid): void {
@@ -73,10 +87,12 @@ function dar_vidas(int $aid, int $n): void {
     q('UPDATE alumnos SET vidas=LEAST(?, vidas+?), vidas_desde=IF(vidas>=?, NULL, vidas_desde) WHERE id=?', [VIDAS_MAX, $n, VIDAS_MAX, $aid]);
 }
 
-function dar_puntos(int $aid, int $n): void {
+// $n = monedas; $xp = experiencia (por defecto igual a las monedas).
+function dar_puntos(int $aid, int $n, ?int $xp = null): void {
     if ($n <= 0) return;
+    $xp ??= $n;
     $antes = nivel_de((int)q('SELECT puntos_total FROM alumnos WHERE id=?', [$aid])->fetchColumn());
-    q('UPDATE alumnos SET puntos=puntos+?, puntos_total=puntos_total+? WHERE id=?', [$n, $n, $aid]);
+    q('UPDATE alumnos SET puntos=puntos+?, puntos_total=puntos_total+? WHERE id=?', [$n, $xp, $aid]);
     if (nivel_de((int)q('SELECT puntos_total FROM alumnos WHERE id=?', [$aid])->fetchColumn()) > $antes)   // subir de nivel recupera todas las vidas
         dar_vidas($aid, 1);   // subir de nivel da 1 vida
 }
@@ -156,29 +172,25 @@ function problemas_sin_ver(int $aid, int $mid): array {
               AND NOT EXISTS (SELECT 1 FROM problema_alumno pa WHERE pa.alumno_id=? AND pa.problema_id=p.id) GROUP BY p.categoria', [$mid, $aid])->fetchAll(PDO::FETCH_KEY_PAIR);
 }
 
-// Mates que no se acaban: se generan en el servidor y se recuerda su firma para no repetirlas.
-function mate_generada(int $nivel): array {
+// Cuentas que no se acaban, para escribirlas "en el cuaderno": se generan en el servidor y se recuerda su firma para no repetirlas.
+// La división siempre es exacta. Devuelve a, b, op (+ − × ÷), res y el texto de la cuenta.
+function cuenta_generada(int $nivel): array {
     $r = fn(int $a, int $b) => random_int($a, $b);
+    $t = $r(0, 2);
     if ($nivel <= 1) {
-        if ($r(0, 1)) { $x = $r(120, 1900); $y = $r(100, 1500); $q = "$x + $y"; $a = $x + $y; }
-        else { $x = $r(500, 2500); $y = $r(100, $x - 50); $q = "$x − $y"; $a = $x - $y; }
-        $q .= ' = ?';
+        if ($t < 2) { $a = $r(120, 1900); $b = $r(100, 1500); $op = '+'; }
+        else { $a = $r(500, 2500); $b = $r(100, $a - 50); $op = '−'; }
     } elseif ($nivel === 2) {
-        if ($r(0, 1)) { $x = $r(12, 99); $y = $r(2, 9); $q = "$x × $y = ?"; $a = $x * $y; }
-        else { $y = $r(2, 9); $c = $r(12, 99); $q = ($y * $c) . " ÷ $y = ?"; $a = $c; }
+        if ($t === 0) { $a = $r(12, 99); $b = $r(2, 9); $op = '×'; }
+        elseif ($t === 1) { $a = $r(101, 499); $b = $r(2, 9); $op = '×'; }
+        else { $b = $r(2, 9); $a = $b * $r(12, 99); $op = '÷'; }
     } else {
-        $t = $r(0, 2);
-        if ($t === 0) { $p = [10, 25, 50][$r(0, 2)]; $n = $r(2, 20) * 20; $q = "¿Cuánto es el $p% de $n?"; $a = intdiv($n * $p, 100); }
-        elseif ($t === 1) { $b = $r(4, 25); $h = $r(3, 20); $q = "Perímetro de un rectángulo de $b cm por $h cm. ¿Cuánto mide?"; $a = 2 * ($b + $h); }
-        else { $x = $r(3, 9); $y = $r(3, 9); $z = $r(5, 30); $q = "$x × $y + $z = ?"; $a = $x * $y + $z; }
+        if ($t === 0) { $a = $r(12, 49); $b = $r(11, 29); $op = '×'; }
+        elseif ($t === 1) { $b = $r(2, 9); $a = $b * $r(100, 250); $op = '÷'; }
+        else { $a = $r(3000, 9000); $b = $r(1000, $a - 500); $op = $r(0, 1) ? '+' : '−'; }
     }
-    $malas = [];
-    while (count($malas) < 3) {
-        $m = $a + [1, -1, 2, -2, 10, -10, 100][$r(0, 6)];
-        if ($m > 0 && $m !== $a && !in_array($m, $malas, true)) $malas[] = $m;
-    }
-    $ops = array_map(fn($v) => ['texto' => (string)$v, 'ok' => $v === $a], array_merge([$a], $malas));
-    return ['texto' => $q, 'opciones' => $ops, 'explicacion' => "La respuesta es $a."];
+    $res = match ($op) { '+' => $a + $b, '−' => $a - $b, '×' => $a * $b, '÷' => intdiv($a, $b) };
+    return ['a' => $a, 'b' => $b, 'op' => $op, 'res' => $res, 'texto' => "$a $op $b", 'explicacion' => "$a $op $b = $res."];
 }
 
 // ---- Lecturas ----

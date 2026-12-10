@@ -92,10 +92,20 @@ CREATE TABLE IF NOT EXISTS respuestas (
 
 CREATE TABLE IF NOT EXISTS articulos (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  tipo ENUM('avatar','marco') NOT NULL,
+  tipo ENUM('avatar','marco','cabeza','cara','cuello','mano','espalda','mascota','estela') NOT NULL,
   clave VARCHAR(24) NOT NULL,
   nombre VARCHAR(40) NOT NULL,
   costo INT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Accesorio puesto en cada ranura (cabeza, cara, cuello, mano, espalda, mascota, estela)
+CREATE TABLE IF NOT EXISTS equipado (
+  alumno_id INT NOT NULL,
+  tipo VARCHAR(12) NOT NULL,
+  articulo_id INT NOT NULL,
+  PRIMARY KEY (alumno_id, tipo),
+  FOREIGN KEY (alumno_id) REFERENCES alumnos(id) ON DELETE CASCADE,
+  FOREIGN KEY (articulo_id) REFERENCES articulos(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS articulo_alumno (

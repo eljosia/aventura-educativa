@@ -171,7 +171,7 @@ function generar_mundo(): array {
     $id = 1;
     $npcs[] = ['id' => $id++, 'x' => 27, 'y' => 26, 'nombre' => 'Clara', 'rol' => 'Alcaldesa', 'tipo' => 'guia', 'bioma' => 'plaza',
                'sprite' => 'mujer', 'hue' => 320, 'nivel' => 1,
-               'pide' => '¡Bienvenido a la Isla del Saber! Los vecinos necesitan ayuda: ayúdalos con sus problemas y ganarás ⭐. Toca el mapa para caminar.'];
+               'pide' => '¡Bienvenido a la Isla del Saber! Los vecinos necesitan ayuda: ayúdalos con sus problemas y ganarás 🪙 y experiencia. Toca el mapa para caminar.'];
     $bloq[$i(27, 26)] = 1; $ocupadas[] = [27, 26];
     $nivel = ['bosque' => 1, 'desierto' => 2, 'volcan' => 2, 'castillo' => 3];
     foreach (NPCS as $nom => $lista) {
@@ -190,8 +190,8 @@ function generar_mundo(): array {
     $tesoros = []; $puntos = ['bosque' => 8, 'desierto' => 10, 'volcan' => 12, 'castillo' => 15];
     foreach ($centros as $nom => $cfg) {
         $c = $cand($cfg[3], 6); $n = 0;
-        foreach ([3.5, 2.5] as $sep) foreach ($c as $p) {   // si el bioma es angosto, se acepta menor separación
-            if ($n >= 10) break;
+        foreach ([9, 6, 4] as $sep) foreach ($c as $p) {   // tesoros espaciados; si el bioma es angosto, se acepta menor separación
+            if ($n >= 5) break;
             if (!$lejos($p[0], $p[1], $sep)) continue;
             $tesoros[] = ['i' => count($tesoros), 'x' => $p[0], 'y' => $p[1], 'bioma' => $nom, 'puntos' => $puntos[$nom]];
             $ocupadas[] = $p; $n++;

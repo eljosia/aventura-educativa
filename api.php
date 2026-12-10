@@ -137,18 +137,28 @@ case 'explorar': {
     q('UPDATE alumnos SET pos_x=?, pos_y=? WHERE id=?', [$x, $y, $aid]);
     $ya = q('SELECT tesoro FROM tesoro_alumno WHERE alumno_id=?', [$aid])->fetchAll(PDO::FETCH_COLUMN);
     $obj = $al['objetivo'] === null ? null : (int)$al['objetivo'];
-    $hallados = []; $cerca = null; $mejor = 99.0;
+    // Los tesoros ya no se recogen al pasar: solo se ve una "grieta" muy de cerca y hay que escarbar (acción 'escarbar').
+    $grietas = [];
+    foreach (mundo()['tesoros'] as $t)
+        if (!in_array($t['i'], $ya) && hypot($t['x'] - $x, $t['y'] - $y) <= 2.2) $grietas[] = ['x' => $t['x'], 'y' => $t['y']];
+    $out(['grietas' => $grietas]);
+}
+
+case 'escarbar': {
+    // shortcut: la posición la manda el cliente (igual que en 'explorar') y la animación de escarbar es solo visual; si hay trampa, añadir un retraso mínimo en servidor.
+    $x = (int)($in['x'] ?? -99); $y = (int)($in['y'] ?? -99);
+    $ya = q('SELECT tesoro FROM tesoro_alumno WHERE alumno_id=?', [$aid])->fetchAll(PDO::FETCH_COLUMN);
+    $obj = $al['objetivo'] === null ? null : (int)$al['objetivo'];
+    $hallados = [];
     foreach (mundo()['tesoros'] as $t) {
-        if (in_array($t['i'], $ya)) continue;
-        $d = hypot($t['x'] - $x, $t['y'] - $y);
-        if ($d <= 1.6) {
-            q('INSERT IGNORE INTO tesoro_alumno (alumno_id,tesoro) VALUES (?,?)', [$aid, $t['i']]);
-            dar_puntos($aid, $t['puntos']);
-            if ($obj === $t['i']) q('UPDATE alumnos SET objetivo=NULL WHERE id=?', [$aid]);
-            $hallados[] = ['i' => $t['i'], 'x' => $t['x'], 'y' => $t['y'], 'puntos' => $t['puntos']];
-        } elseif ($d <= 5.5 && $d < $mejor) { $mejor = $d; $cerca = ['x' => $t['x'], 'y' => $t['y']]; }
+        if (in_array($t['i'], $ya) || hypot($t['x'] - $x, $t['y'] - $y) > 1.6) continue;
+        q('INSERT IGNORE INTO tesoro_alumno (alumno_id,tesoro) VALUES (?,?)', [$aid, $t['i']]);
+        dar_puntos($aid, $t['puntos'], max(1, intdiv($t['puntos'], 10)));   // el tesoro da monedas, casi nada de XP: el nivel se gana con lecturas y mates
+        if ($obj === $t['i']) q('UPDATE alumnos SET objetivo=NULL WHERE id=?', [$aid]);
+        $hallados[] = ['i' => $t['i'], 'x' => $t['x'], 'y' => $t['y'], 'puntos' => $t['puntos']];
+        break;
     }
-    $out(['hallados' => $hallados, 'cerca' => $cerca]);
+    $out(['hallados' => $hallados]);
 }
 
 case 'hablar': {
@@ -173,29 +183,31 @@ case 'hablar': {
     if ($cat === 'acertijo' && $al['objetivo'] !== null)
         $out(['tipo' => 'nada', 'texto' => 'Ya tienes una pista activa. ¡Sigue la brújula 🧭 hasta encontrar el tesoro y vuelve por otro acertijo!']);
     $p = elegir_problema($aid, $mid, $cat, (int)$npc['nivel']);
-    $firma = null;
-    if ($p) {
-        $ops = json_decode($p['opciones'], true);
-        $texto = $p['texto']; $expl = (string)$p['explicacion']; $nivel = (int)$p['nivel'];
-    } elseif ($cat === 'mate') {
+    $firma = null; $cuenta = null; $num = null;
+    if ($cat === 'mate' && (!$p || random_int(0, 1))) {   // cuenta escrita al estilo cuaderno (el catálogo aporta los problemas con texto)
+        $p = null;
         for ($k = 0; $k < 25; $k++) {
-            $g = mate_generada((int)$npc['nivel']);
+            $g = cuenta_generada((int)$npc['nivel']);
             $firma = md5($g['texto']);
             if (!q('SELECT 1 FROM problema_alumno WHERE alumno_id=? AND firma=?', [$aid, $firma])->fetch()) break;
         }
-        $ops = $g['opciones']; $texto = $g['texto']; $expl = $g['explicacion']; $nivel = (int)$npc['nivel'];
+        $ops = []; $texto = 'Resuelve la cuenta'; $expl = $g['explicacion']; $nivel = (int)$npc['nivel'];
+        $cuenta = ['a' => $g['a'], 'b' => $g['b'], 'op' => $g['op'], 'cols' => strlen((string)$g['res'])]; $num = $g['res'];
+    } elseif ($p) {
+        $ops = json_decode($p['opciones'], true);
+        $texto = $p['texto']; $expl = (string)$p['explicacion']; $nivel = (int)$p['nivel'];
     } else {
         $out(['tipo' => 'nada', 'texto' => 'Muchas gracias, pero ya me ayudaste con todo lo que necesitaba. ¡Vuelve cuando haya novedades!']);
     }
     shuffle($ops);
     $_SESSION['reto'] = ['npc' => $npc['id'], 'problema' => $p ? (int)$p['id'] : null, 'firma' => $firma, 'cat' => $cat, 'intentos' => 0,
-                         'ok' => array_search(true, array_column($ops, 'ok'), true), 'pts' => PUNTOS_NIVEL[$nivel] ?? 5, 'expl' => $expl, 'bioma' => $npc['bioma']];
-    $out(['tipo' => 'problema', 'categoria' => $cat, 'texto' => $texto, 'opciones' => array_column($ops, 'texto'), 'pts' => $_SESSION['reto']['pts']]);
+                         'ok' => $cuenta ? $num : array_search(true, array_column($ops, 'ok'), true), 'cuenta' => (bool)$cuenta, 'pts' => PUNTOS_NIVEL[$nivel] ?? 5, 'expl' => $expl, 'bioma' => $npc['bioma']];
+    $out(['tipo' => 'problema', 'categoria' => $cat, 'texto' => $texto, 'opciones' => array_column($ops, 'texto'), 'cuenta' => $cuenta, 'pts' => $_SESSION['reto']['pts']]);
 }
 
 case 'responder': {
     $r = $_SESSION['reto'] ?? json_out(['error' => 'No hay ninguna pregunta pendiente'], 400);
-    $ok = (int)($in['opcion'] ?? -1) === $r['ok'];
+    $ok = (int)($in[$r['cuenta'] ? 'respuesta' : 'opcion'] ?? -1) === $r['ok'];   // cuenta: número tecleado; si no, índice de la opción
     if (!$ok && ++$r['intentos'] < 2) { $_SESSION['reto'] = $r; $out(['ok' => false, 'final' => false]); }
     unset($_SESSION['reto']);
     if (!$ok && !(int)yo($aid)['inf']) perder_vida($aid);
@@ -255,11 +267,17 @@ case 'comprar': {
 
 case 'equipar': {
     $id = (int)($in['id'] ?? 0);
-    if ($id === 0) { q('UPDATE alumnos SET marco=NULL WHERE id=?', [$aid]); $out(['ok' => true]); } // quitar marco
+    if ($id === 0) {   // quitar lo puesto en una ranura (marco o accesorio)
+        $t = (string)($in['tipo'] ?? 'marco');
+        if ($t === 'marco') q('UPDATE alumnos SET marco=NULL WHERE id=?', [$aid]);
+        else q('DELETE FROM equipado WHERE alumno_id=? AND tipo=?', [$aid, $t]);
+        $out(['ok' => true]);
+    }
     $it = q('SELECT a.* FROM articulos a LEFT JOIN articulo_alumno aa ON aa.articulo_id=a.id AND aa.alumno_id=?
              WHERE a.id=? AND (a.costo=0 OR aa.alumno_id IS NOT NULL)', [$aid, $id])->fetch();
     if (!$it) json_out(['error' => 'Aún no tienes ese artículo'], 400);
-    q('UPDATE alumnos SET ' . ($it['tipo'] === 'avatar' ? 'avatar' : 'marco') . '=? WHERE id=?', [$it['clave'], $aid]);
+    if ($it['tipo'] === 'avatar' || $it['tipo'] === 'marco') q('UPDATE alumnos SET ' . $it['tipo'] . '=? WHERE id=?', [$it['clave'], $aid]);
+    else q('REPLACE INTO equipado (alumno_id,tipo,articulo_id) VALUES (?,?,?)', [$aid, $it['tipo'], $it['id']]);
     $out(['ok' => true]);
 }
 

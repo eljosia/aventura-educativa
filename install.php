@@ -19,6 +19,7 @@ foreach ($av as [$k, $n, $cost]) q("INSERT INTO articulos (tipo,clave,nombre,cos
 foreach ([['plata', 'Plata', 25], ['oro', 'Oro', 40], ['fuego', 'Fuego', 60], ['hielo', 'Hielo', 60], ['neon', 'Neón', 70], ['arcoiris', 'Arcoíris', 80]] as [$k, $n, $cost])
     q("INSERT INTO articulos (tipo,clave,nombre,costo) VALUES ('marco',?,?,?)", [$k, $n, $cost]);
 
+sembrar_accesorios();
 guardar_mundo(generar_mundo());
 
 $demo = $argc < 3;

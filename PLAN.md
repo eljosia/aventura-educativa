@@ -212,9 +212,9 @@ Maestro de prueba: `maestro@demo.com` / `maestro123`. Alumnos de prueba: Ana 111
 **Nota de instalación:** instalaciones hechas antes de este cambio deben migrar la tabla `articulos` (avatares) y `alumnos.avatar`; en el VPS se instala desde cero.
 
 ## 14. Mundo abierto 50×50 (reemplaza el mapa de 4 zonas)
-- Mapa generado por `mundo_gen.php` (determinista, guardado en tabla `mundo`): plaza central + 4 biomas, ríos/lava con puentes, caminos, 25 personajes, 40 tesoros ocultos (solo el servidor sabe dónde).
+- Mapa generado por `mundo_gen.php` (determinista, guardado en tabla `mundo`): plaza central + 4 biomas, ríos/lava con puentes, caminos, 25 personajes, 20 tesoros ocultos (grietas) (solo el servidor sabe dónde).
 - Los personajes (NPC) piden ayuda con preguntas del **banco de preguntas** (`problemas`, editable en `maestro/problemas.php`); `problema_alumno` evita repetir; si se acaban, las cuentas se generan. Cada NPC descansa 3 min tras ayudar.
-- Los Sabios dan una brújula 🧭 hacia un tesoro. Caminar cerca de un tesoro lo descubre (`api.php?a=explorar`).
+- Los Sabios dan una brújula 🧭 hacia un tesoro. Los tesoros son grietas 🕳️ que solo se ven a ≤ 2,2 casillas (`api.php?a=explorar`); hay que tocarlas y escarbar ~2,4 s (`api.php?a=escarbar`) para ganarlas.
 - Actualizar una instalación existente: `php migrar.php`. Instalación nueva: `php install.php`.
 - Atajos: la posición la envía el cliente (sin anti-trampa); el mapa explorado se guarda solo en el dispositivo; `progreso.php` aún no muestra estadísticas por categoría del banco.
 - Vidas: 5 ❤️ máx; -1 al fallar una pregunta (2 intentos); +1 por tesoro; +1/+2 al aprobar una lectura (90%+). Con 0, solo Clara y los lectores dan lecturas (se puede releer).

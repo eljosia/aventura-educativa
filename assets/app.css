@@ -87,9 +87,11 @@ body.mapa { margin: 0; overflow: hidden; background: #234d3a; overscroll-behavio
 #cartel { position: fixed; top: 96px; left: 50%; transform: translateX(-50%); z-index: 15; padding: 6px 16px; border-radius: 99px; background: rgba(0, 0, 0, .45); color: #fff; font-weight: 800; white-space: nowrap; opacity: 0; pointer-events: none; }
 #cartel.ver { animation: cartel 3s ease-out; }
 @keyframes cartel { 0% { opacity: 0; transform: translate(-50%, -10px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
-#brujula { position: fixed; top: 100px; right: 12px; z-index: 15; width: 66px; padding: 6px 4px; border-radius: 18px; background: rgba(255, 253, 246, .93); text-align: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
-#flecha { display: block; font-size: 30px; line-height: 34px; color: #d6420a; transition: transform .2s; }
-#dist { display: block; font-size: 11px; }
+#brujula { position: fixed; top: 100px; right: 10px; z-index: 15; width: 96px; padding: 6px 4px 8px; border-radius: 22px; background: #fff3c4; border: 3px solid #d6420a; text-align: center; box-shadow: 0 0 0 4px rgba(255, 201, 60, .6), 0 4px 14px rgba(0, 0, 0, .4); animation: latido 1.6s ease-in-out infinite; }
+#brujula small { display: block; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #8a2a00; }
+#flecha { display: block; font-size: 52px; line-height: 56px; color: #d6420a; text-shadow: 0 2px 0 #fff; transition: transform .2s; }
+#dist { display: block; font-size: 15px; color: #3b1d00; }
+@keyframes latido { 50% { transform: scale(1.07); box-shadow: 0 0 0 8px rgba(255, 201, 60, .35), 0 4px 14px rgba(0, 0, 0, .4); } }
 .toast { position: fixed; top: 104px; left: 50%; transform: translateX(-50%); z-index: 60; padding: 12px 18px; border-radius: 99px; background: #2d2a32; color: #fff; font-weight: 800; animation: entra .3s; max-width: 92vw; text-align: center; }
 @keyframes entra { from { opacity: 0; transform: translate(-50%, -12px); } }
 .confeti { position: fixed; z-index: 70; font-size: 22px; pointer-events: none; animation: vuela 1s ease-out forwards; }
@@ -109,7 +111,7 @@ body.mapa { margin: 0; overflow: hidden; background: #234d3a; overscroll-behavio
 /* ---------- Hoja inferior ---------- */
 #velo { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .45); opacity: 0; pointer-events: none; transition: opacity .25s; }
 #velo.abierto { opacity: 1; pointer-events: auto; }
-#hoja { position: fixed; bottom: 0; left: 50%; z-index: 50; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; padding: 22px 18px calc(22px + env(safe-area-inset-bottom));
+#hoja { position: fixed; bottom: 0; left: 50%; z-index: 50; width: 100%; max-width: 560px; max-height: 96dvh; overflow: hidden; overscroll-behavior: contain; padding: 22px 18px calc(22px + env(safe-area-inset-bottom));
   background: var(--crema); border-radius: 26px 26px 0 0; transform: translate(-50%, 105%); transition: transform .3s cubic-bezier(.2, .8, .3, 1); box-shadow: 0 -6px 24px rgba(0, 0, 0, .25); }
 #hoja.abierta { transform: translate(-50%, 0); }
 .cerrar { position: absolute; top: 10px; right: 12px; width: 42px; height: 42px; border: 0; border-radius: 50%; background: #ece6d3; font-size: 18px; }
@@ -175,3 +177,50 @@ label { display: block; font-weight: 700; margin: 12px 0 4px; font-size: 14px; }
 .picker { position: relative; width: 100%; max-width: 360px; overflow: hidden; border-radius: 14px; border: 3px solid var(--borde); cursor: crosshair; touch-action: manipulation; }
 .picker .poi { pointer-events: none; opacity: .7; } .picker .poi .ico { width: 44px; height: 44px; font-size: 24px; } .picker .poi .lbl { display: none; }
 .marca { position: absolute; transform: translate(-50%, -50%); font-size: 30px; pointer-events: none; z-index: 5; }
+
+/* ---- Cuentas al estilo cuaderno: hoja cuadriculada, números escritos a mano, sin cajas ---- */
+.cuaderno { --c: clamp(30px, 6.2vh, 46px); display: inline-block; padding: var(--c); background-color: #fffef9; background-image: linear-gradient(#cfe0f5 1px, transparent 1px), linear-gradient(90deg, #cfe0f5 1px, transparent 1px); background-size: var(--c) var(--c);
+  border: 3px solid var(--borde); border-radius: 6px; box-shadow: 0 3px 8px #0002; font-family: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive; font-size: calc(var(--c) * .7); color: #24408e; }
+.cuaderno .ln, .cuaderno .rs { display: flex; }
+.cuaderno .c { width: var(--c); height: var(--c); display: flex; align-items: center; justify-content: center; border: 0; border-radius: 0; background: none; padding: 0; font: inherit; color: inherit; line-height: 1; }
+.cuaderno .raya { height: 4px; background: #24408e; border-radius: 2px; margin: -2px 0; position: relative; }
+.cuaderno button.c { cursor: pointer; color: #c0392b; border-bottom: 3px dotted #c0392b66; }
+.cuaderno button.c.act { background: #ffe9808a; border-bottom-color: #c0392b; }
+.cuaderno .bien button.c { background: #b9f0cd; }
+.cuaderno .mal button.c { background: #ffc9bd; }
+.cuaderno.div { flex-direction: row !important; align-items: flex-start; }
+.cuaderno.div .dividendo { display: flex; padding-right: 2px; }
+.cuaderno.div .divisor { border-left: 4px solid #24408e; }
+.cuaderno.div .divisor .ln:first-child { border-bottom: 4px solid #24408e; }
+#hoja > .cuaderno { display: flex; flex-direction: column; width: max-content; max-width: 100%; margin-left: auto; margin-right: auto; }
+.tecl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 420px; margin: 6px auto; }
+.tecl button { min-height: 48px; font-size: 22px; padding: 0; font-weight: 800; background: #fff; border: 3px solid var(--borde); border-radius: 14px; }
+.tecl button:active { background: #e8f0ff; }
+.tecl .ok { background: var(--verde2); color: #fff; border-color: var(--verde); }
+.tecl .ok:disabled { opacity: .4; }
+
+/* ---- Paneles sin scroll: solo la lectura larga y el repaso pueden desplazarse; el resto se compacta para caber ---- */
+#hoja:has(.texto, .repaso, .tienda) { overflow-y: auto; }   /* la tienda es compacta, pero si no cabe es mejor que se desplace a que quede cortada */
+#hoja:has(.cuaderno) .globo { display: none; }
+@media (max-height: 760px) {
+  #hoja { padding-top: 14px; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .opcion { min-height: 46px; margin: 5px 0; padding: 8px 14px; font-size: 16px; }
+  .pregunta h3 { margin: 4px 0 6px; font-size: 19px; }
+  .estrellas { font-size: 34px; }
+  .dato { margin: 6px 0; padding: 8px 12px; }
+  .cuenta { font-size: 28px; margin: 8px 0; }
+  .item { padding: 4px 2px; }
+}
+
+/* ---- Tienda con pestañas y vista previa ---- */
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0; }
+.chip img { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; margin-right: 4px; }
+.chip { padding: 4px 9px; border-radius: 999px; border: 2px solid var(--borde); background: #fff; font-weight: 700; font-size: 12.5px; }
+.chip.on { background: var(--verde); color: #fff; border-color: var(--verde); }
+.tienda-top { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+#vista { width: 108px; height: 122px; flex: none; border-radius: 16px; background: radial-gradient(circle at 50% 70%, #fff7d1, #e7f3ea); border: 3px solid var(--borde); }
+.tienda-info { flex: 1; text-align: center; }
+.tienda-info p { margin: 4px 0; }
+.emo { display: block; width: 34px; height: 34px; font-size: 28px; line-height: 1.15; }
+.tienda .rejilla-items { grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.tienda .item { padding: 4px 2px; }

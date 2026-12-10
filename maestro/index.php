@@ -51,12 +51,13 @@ foreach ($grupos as $g):
   <h2><?= h($g['nombre']) ?> · código <span class="codigo"><?= h($g['codigo']) ?></span></h2>
   <?php if ($als): ?>
   <div class="tabla-wrap"><table>
-    <tr><th></th><th>Alumno</th><th>Puntos</th><th>Lecturas aprobadas</th><th>Último PPM</th><th>Última conexión</th><th></th></tr>
+    <tr><th></th><th>Alumno</th><th>Nivel</th><th>Estrellas</th><th>XP</th><th>Monedas</th><th>Lecturas aprobadas</th><th>Último PPM</th><th>Última conexión</th><th></th></tr>
     <?php foreach ($als as $a): ?>
     <tr>
       <td><?= cara($a['avatar'], '../') ?></td>
       <td><a href="progreso.php?alumno=<?= $a['id'] ?>"><b><?= h($a['nombre']) ?></b></a></td>
-      <td><?= $a['puntos_total'] ?></td>
+      <?php $nv = nivel_de((int)$a['puntos_total']); ?>
+      <td><?= $nv ?></td><td>⭐ <?= estrellas_de($nv) ?></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td>
       <td><?= $a['aprobadas'] ?></td>
       <td><?= $a['ppm'] ?? '—' ?></td>
       <td><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></td>

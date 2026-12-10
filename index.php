@@ -8,7 +8,7 @@ if (alumno()) redirect('mapa.php');
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#2b6a4f">
 <title>Tierra del Saber</title>
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/app.css?v=<?= filemtime(__DIR__ . '/assets/app.css') ?>">
 </head>
 <body class="login">
 <main class="tarjeta">
