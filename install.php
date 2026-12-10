@@ -21,6 +21,7 @@ foreach ([['plata', 'Plata', 25], ['oro', 'Oro', 40], ['fuego', 'Fuego', 60], ['
 
 sembrar_accesorios();
 guardar_mundo(generar_mundo());
+guardar_mundo(generar_mundo(2));
 
 $demo = $argc < 3;
 $email = $demo ? 'maestro@demo.com' : $argv[1];

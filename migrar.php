@@ -8,7 +8,7 @@ require __DIR__ . '/mundo_gen.php';
 
 foreach (array_filter(array_map('trim', explode(";\n", file_get_contents(__DIR__ . '/schema.sql')))) as $sql) db()->exec($sql);
 
-foreach (['pos_x' => 'TINYINT NOT NULL DEFAULT 25', 'pos_y' => 'TINYINT NOT NULL DEFAULT 27', 'objetivo' => 'SMALLINT NULL', 'vidas' => 'TINYINT NOT NULL DEFAULT 5', 'inf_hasta' => 'DATETIME NULL', 'vidas_desde' => 'DATETIME NULL'] as $col => $def) {
+foreach (['pos_x' => 'TINYINT NOT NULL DEFAULT 25', 'pos_y' => 'TINYINT NOT NULL DEFAULT 27', 'objetivo' => 'SMALLINT NULL', 'isla' => 'TINYINT NOT NULL DEFAULT 1', 'vidas' => 'TINYINT NOT NULL DEFAULT 5', 'inf_hasta' => 'DATETIME NULL', 'vidas_desde' => 'DATETIME NULL'] as $col => $def) {
     $hay = q("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='alumnos' AND column_name=?", [$col])->fetch();
     if (!$hay) { db()->exec("ALTER TABLE alumnos ADD COLUMN $col $def"); echo "Columna alumnos.$col agregada\n"; }
 }
@@ -17,6 +17,16 @@ db()->exec("ALTER TABLE articulos MODIFY tipo ENUM('avatar','marco','cabeza','ca
 if (q("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='articulos' AND column_name='emoji'")->fetch()) db()->exec('ALTER TABLE articulos DROP COLUMN emoji');   // versión anterior: los dibujos son SVG en assets/accesorios
 echo sembrar_accesorios() . " accesorios nuevos en la tienda\n";
 if (!q('SELECT 1 FROM mundo WHERE id=1')->fetch()) { guardar_mundo(generar_mundo()); echo "Mundo generado\n"; }
+// Isla 1 ya existente: se le añade el capitán sin regenerarla (los avances de los alumnos siguen valiendo).
+$m1 = json_decode((string)q('SELECT datos FROM mundo WHERE id=1')->fetchColumn(), true);
+if (!isset($m1['isla'])) {
+    $m1 = ['isla' => 1] + $m1;
+    $m1['npcs'][] = ['id' => max(array_column($m1['npcs'], 'id')) + 1, 'x' => 23, 'y' => 26, 'nombre' => 'Capitán Brisa', 'rol' => 'Capitán del barco', 'tipo' => 'capitan', 'bioma' => 'plaza',
+                     'sprite' => 'aventurero', 'hue' => 200, 'nivel' => 3, 'pide' => '¡Ahoy! Mi barco navega a la Isla Aurora. Paga el pasaje o ayúdame con mis cartas de navegación y viajas gratis.'];
+    $m1['b'][26 * $m1['n'] + 23] = '1';
+    guardar_mundo($m1); echo "Capitán añadido a la isla 1\n";
+}
+if (!q('SELECT 1 FROM mundo WHERE id=2')->fetch()) { guardar_mundo(generar_mundo(2)); echo "Isla 2 generada\n"; }
 foreach (q('SELECT id FROM maestros')->fetchAll(PDO::FETCH_COLUMN) as $mid) {
     if (!q('SELECT 1 FROM problemas WHERE maestro_id=? LIMIT 1', [$mid])->fetch()) { sembrar_catalogo((int)$mid); echo "Catálogo sembrado para el maestro $mid\n"; }
 }

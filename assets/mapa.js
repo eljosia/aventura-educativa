@@ -125,11 +125,14 @@ function emoji(e, tam) {   // tam en píxeles del mundo; se dibuja a la resoluci
   const k = e + tam + '|' + z * dpr;
   let c = emojis.get(k);
   if (!c) {
+    const im = e.startsWith('assets/') ? img(e) : null;   // isla 2: dibujos SVG propios en vez de emojis
+    if (im && !listo(im)) return emoji.vacio ??= document.createElement('canvas');
     const lado = Math.ceil(tam * 1.3 * z * dpr);
     c = document.createElement('canvas'); c.width = c.height = lado;
     const g = c.getContext('2d');
     g.font = `${Math.round(tam * z * dpr)}px ${FUENTE_EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(e, lado / 2, lado / 2 + tam * z * dpr * .05);
+    if (im) { const s = tam * z * dpr; g.drawImage(im, (lado - s) / 2, (lado - s) / 2, s, s); }
+    else g.fillText(e, lado / 2, lado / 2 + tam * z * dpr * .05);
     emojis.set(k, c);
   }
   return c;
@@ -144,7 +147,7 @@ let N = 50, fondo = null, dpr = 1, z = 1, VW = 0, VH = 0;
 const cv = $('#cv'), cx = cv.getContext('2d');
 const cam = { x: 0, y: 0 };
 const yo = { px: 0, py: 0, ruta: [], izq: false, anda: false, t: 0, llegar: null, pasos: 0, fiesta: 0, bioma: '', cava: null };
-const NOMBRE_BIOMA = { b: '🌲 Bosque Encantado', d: '🏜️ Desierto Dorado', v: '🌋 Volcán Ceniza', c: '🏰 Reino de las Nubes', p: '⛲ Plaza del Pueblo' };
+const NOMBRE_BIOMA = { b: '🌲 Bosque Encantado', d: '🏜️ Desierto Dorado', v: '🌋 Volcán Ceniza', c: '🏰 Reino de las Nubes', p: '⛲ Plaza del Pueblo', n: 'Montañas Heladas', s: 'Selva Esmeralda', y: 'Playa Coral', k: 'Cueva de Cristal' };
 
 function ajustar() {
   dpr = Math.min(devicePixelRatio || 1, 2.5);
@@ -156,7 +159,7 @@ function ajustar() {
 addEventListener('resize', ajustar);
 
 const hash = (x, y) => (((x * 73856093) ^ (y * 19349663)) >>> 0) % 1000 / 1000;
-const tipoEn = (x, y) => +M.t[y * N + x];
+const tipoEn = (x, y) => parseInt(M.t[y * N + x], 16);   // un dígito hexadecimal por casilla
 const libre = (x, y) => x >= 0 && y >= 0 && x < N && y < N && M.b[y * N + x] === '0';
 
 function pintarFondo() {
@@ -166,10 +169,12 @@ function pintarFondo() {
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const t = tipoEn(x, y), v = hash(x, y), px = x * T, py = y * T;
     g.fillStyle = [hsl(104, 48, 62, v), hsl(40, 72, 75, v), hsl(8, 22, 33, v), hsl(245, 55, 86, v), hsl(36, 28, 80, v), hsl(32, 45, 62, v),
-                   hsl(205, 75, 58, v), hsl(14, 92, 52, v), '', hsl(28, 45, 36, v)][t];
+                   hsl(205, 75, 58, v), hsl(14, 92, 52, v), '', hsl(28, 45, 36, v),
+                   hsl(200, 38, 95, v), hsl(138, 48, 36, v), hsl(48, 75, 84, v), hsl(266, 32, 30, v)][t];
     g.fillRect(px, py, T, T);
     if (t === 4) { g.strokeStyle = 'rgba(120,90,60,.18)'; g.lineWidth = 2; g.strokeRect(px + 1, py + 1, T - 2, T - 2); }
     else if (t === 5) { g.fillStyle = 'rgba(90,60,30,.18)'; g.fillRect(px + v * 30 + 4, py + hash(y, x) * 30 + 4, 4, 3); }
+    else if (t >= 10) { g.fillStyle = ['rgba(120,170,210,.25)', 'rgba(0,60,20,.22)', 'rgba(150,110,50,.18)', 'rgba(210,170,255,.28)'][t - 10]; g.fillRect(px + v * 30 + 4, py + hash(y, x) * 30 + 4, 5, 3); }
     else if (t === 9) { g.fillStyle = 'rgba(0,0,0,.28)'; for (let i = 1; i < 4; i++) g.fillRect(px, py + i * 12 - 1, T, 2); }
     else if (t === 6 || t === 7) {   // orillas claras donde el agua o la lava tocan tierra
       g.fillStyle = t === 6 ? 'rgba(255,255,255,.35)' : 'rgba(255,230,120,.5)';
@@ -184,7 +189,10 @@ function pintarFondo() {
     }
   }
   g.font = `${T * .55}px ${FUENTE_EMOJI}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const [x, y, e] of M.deco) g.fillText(e, (x + .5) * T + (hash(x, y) - .5) * 14, (y + .5) * T + (hash(y, x) - .5) * 14);
+  for (const [x, y, e] of M.deco) {
+    const dx = (x + .5) * T + (hash(x, y) - .5) * 14, dy = (y + .5) * T + (hash(y, x) - .5) * 14;
+    if (e.startsWith('assets/')) g.drawImage(img(e), dx - T * .3, dy - T * .3, T * .6, T * .6); else g.fillText(e, dx, dy);
+  }
 }
 
 // ======================================================================
@@ -293,7 +301,7 @@ function celebrar() { yo.fiesta = 1.5; }
 
 // ---------- Exploración del mapa (se recuerda en este dispositivo) ----------
 let explorado = new Uint8Array(N * N), expSucio = false;
-const claveExp = () => 'exp' + YO.id;
+const claveExp = () => 'exp' + YO.id + (M.isla > 1 ? 'i' + M.isla : '');
 function cargarExp() {
   const s = localStorage.getItem(claveExp());
   if (s && s.length === N * N) explorado = Uint8Array.from(s, c => +c);
@@ -591,10 +599,12 @@ function retrato(n) {
 const cabeza = n => `<div class="npc">${retrato(n)}<div><b>${esc(n.nombre)}</b><span class="rol">${esc(n.rol)}</span></div></div>`;
 const dialogo = (n, texto, extra = '') => abrir(`${cabeza(n)}<p class="globo">${esc(texto)}</p>${extra}<button class="btn grande sec" data-cerrar>Seguir explorando</button>`);
 
-async function hablar(n) {
-  const d = await api('hablar', { npc: n.id });
+async function hablar(n, ayuda = 0) {
+  const d = await api('hablar', { npc: n.id, ayuda });
+  if (d.recargar) return location.reload();
   if (d.error) return dialogo(n, d.error);
   if (d.tipo === 'guia' || d.tipo === 'nada') return dialogo(n, d.texto);
+  if (d.tipo === 'capitan') return capitan(n, d);
   if (d.tipo === 'espera') return dialogo(n, `¡Gracias por tu ayuda! Dame ${Math.max(1, Math.ceil(d.segundos / 60))} minuto(s) y quizá necesite algo más.`);
   if (d.tipo === 'lectura') {
     abrir(`${cabeza(n)}<p class="globo">${esc(d.texto)}</p><div class="dato">📖 <b>${esc(d.titulo)}</b></div>
@@ -603,6 +613,21 @@ async function hablar(n) {
     return;
   }
   problema(n, d);
+}
+
+// Capitán: viaje a la otra isla pagando monedas o ayudándolo con un reto (viaje gratis).
+async function zarpar() {
+  const r = await api('viajar');
+  if (r.error) return abrir(`<p>${esc(r.error)}</p><button class="btn" data-cerrar>Cerrar</button>`);
+  location.reload();
+}
+function capitan(n, d) {
+  const botones = !d.ok ? `<div class="dato aviso">⛵ Necesitas <b>nivel ${d.nivel}</b> para viajar a ${esc(d.destino)}.</div>`
+    : `<button class="btn grande" id="pagar">⛵ Viajar a ${esc(d.destino)}${d.costo ? ` · ${d.costo} 🪙` : ' · gratis'}</button>`
+      + (d.costo ? '<button class="btn grande sec" id="ayudar">🧭 Ayudar al capitán y viajar gratis</button>' : '');
+  abrir(`${cabeza(n)}<p class="globo">${esc(d.texto)}</p>${botones}<button class="btn grande sec" data-cerrar>Ahora no</button>`);
+  if ($('#pagar')) $('#pagar').onclick = zarpar;
+  if ($('#ayudar')) $('#ayudar').onclick = () => hablar(n, 1);
 }
 
 const CAT = { mate: '🧮 Mates', lenguaje: '📚 Lenguaje', logica: '🧩 Lógica', acertijo: '🦉 Acertijo' };
@@ -640,7 +665,8 @@ function cierre(r) {
   $('#msg').insertAdjacentHTML('beforebegin', `<div class="dato ${r.ok ? '' : 'aviso'}"><b>${r.ok ? '¡Muy bien! Me ayudaste muchísimo 🎉' : 'Esta era difícil. ¡Gracias por intentarlo!'}</b>
     ${r.puntos ? `<br>+${r.puntos} 🪙` : ''}${r.tope ? '<br><small>Hoy ya ganaste muchos puntos con cuentas. ¡Prueba con otros personajes!</small>' : ''}
     <br><i>${esc(r.explicacion)}</i>${!r.ok && !r.yo.inf ? '<br>💔 Perdiste una vida.' : ''}${sinV ? '<br>😴 <b>¡Te quedaste sin vidas!</b> Lee una historia con atención para recuperarlas: habla con Clara en la plaza o con un lector.' : ''}${r.objetivo ? '<br>🧭 <b>¡Mira la brújula!</b> Te señala dónde hay un tesoro escondido.' : ''}</div>
-    <button class="btn grande" data-cerrar>Seguir explorando</button>`);
+    ${r.viaje ? '<button class="btn grande" id="zarpar">⛵ ¡Zarpar gratis!</button>' : ''}<button class="btn grande ${r.viaje ? 'sec' : ''}" data-cerrar>Seguir explorando</button>`);
+  if (r.viaje) $('#zarpar').onclick = zarpar;
   $('#msg').remove();
 }
 
@@ -900,6 +926,7 @@ async function iniciar() {
   explorado = new Uint8Array(N * N);
   cargarExp();
   for (const n of M.npcs) for (const p of ['idle', 'think']) img(poseSrc(n.sprite, p));
+  for (const a of [...M.altos, ...M.deco]) if (a[2].startsWith('assets/')) img(a[2]);
   await Promise.all([...imgs.values()].map(i => (i.decode ? i.decode().catch(() => {}) : Promise.resolve())));
   pintarFondo();
   yo.px = (E.pos.x + .5) * T; yo.py = (E.pos.y + .5) * T;

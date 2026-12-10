@@ -128,14 +128,19 @@ function norm(string $s): string {
 function palabras(string $t): int { return count(preg_split('/\s+/u', trim($t), -1, PREG_SPLIT_NO_EMPTY)); }
 
 // ---- Mundo ----
-function mundo(): array {
-    static $m = null;
-    if ($m === null) {
-        $d = q('SELECT datos FROM mundo WHERE id=1')->fetchColumn();
+// Islas: nivel mínimo y pasaje (monedas) para viajar a cada una; volver a la isla 1 siempre es gratis.
+const ISLAS = [1 => ['nombre' => 'Isla del Saber', 'nivel' => 1, 'costo' => 0], 2 => ['nombre' => 'Isla Aurora', 'nivel' => 8, 'costo' => 60]];
+
+// Mundo de la isla donde está el alumno ($GLOBALS['isla'], fijado en api.php).
+function mundo(?int $isla = null): array {
+    static $c = [];
+    $isla ??= (int)($GLOBALS['isla'] ?? 1);
+    if (!isset($c[$isla])) {
+        $d = q('SELECT datos FROM mundo WHERE id=?', [$isla])->fetchColumn();
         if (!$d) throw new RuntimeException('Falta el mundo: ejecuta php install.php o php migrar.php');
-        $m = json_decode($d, true);
+        $c[$isla] = json_decode($d, true);
     }
-    return $m;
+    return $c[$isla];
 }
 
 function npc_por_id(int $id): ?array {
