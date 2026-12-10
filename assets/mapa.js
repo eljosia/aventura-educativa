@@ -119,6 +119,7 @@ function sprite(pj, pose, hue) {
   return c;
 }
 
+const ARTE = 'assets/mapa/';   // dibujos propios del mapa (SVG)
 const FUENTE_EMOJI = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const emojis = new Map();
 function emoji(e, tam) {   // tam en píxeles del mundo; se dibuja a la resolución real de la pantalla
@@ -379,7 +380,7 @@ function dibujar(ms) {
   lista.sort((a, b) => a.y - b.y);
 
   // Marcas en el suelo: tesoros ya hallados, destello cercano y destino de la brújula
-  for (const h of E.hallados) { const x = (h.x + .5) * T, y = (h.y + .5) * T; if (vis(x, y)) cx.drawImage(emoji('⭐', T * .55), x - T * .36, y - T * .36, T * .72, T * .72); }
+  for (const h of E.hallados) { const x = (h.x + .5) * T, y = (h.y + .5) * T; if (vis(x, y)) cx.drawImage(emoji(ARTE + 'estrella.svg', T * .55), x - T * .36, y - T * .36, T * .72, T * .72); }
   const pulso = .5 + .5 * Math.sin(ms / 260);
   const brillo = (p, grande) => {
     const x = (p.x + .5) * T, y = (p.y + .5) * T;
@@ -387,7 +388,7 @@ function dibujar(ms) {
     const r = T * (grande ? 1.3 : .9) * (.85 + .25 * pulso), gr = cx.createRadialGradient(x, y, 2, x, y, r);
     gr.addColorStop(0, 'rgba(255,245,160,.85)'); gr.addColorStop(1, 'rgba(255,245,160,0)');
     cx.fillStyle = gr; cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.fill();
-    cx.drawImage(emoji('✨', T * .8), x - T * .5, y - T * .55, T, T);
+    cx.drawImage(emoji(ARTE + 'brillo.svg', T * .8), x - T * .5, y - T * .55, T, T);
   };
   for (const g of E.grietas) dibujarGrieta(g, ms);
   dibujarEstela();
@@ -431,7 +432,7 @@ function dibujarPala(ms) {
     cx.fillStyle = `rgba(150,110,70,${.6 * (1 - f)})`; cx.beginPath(); cx.arc(x + dx, y - f * T * .9, 3 + 5 * f, 0, 7); cx.fill();
   }
   cx.save(); cx.translate(x + T * .35, y - T * .25); cx.rotate(-.9 + golpe * 1.1);
-  cx.drawImage(emoji('⛏️', T * .9), -T * .45, -T * .85, T * .9, T * .9);
+  cx.drawImage(emoji(ARTE + 'pala.svg', T * .9), -T * .45, -T * .85, T * .9, T * .9);
   cx.restore();
 }
 
@@ -679,7 +680,8 @@ function cuaderno(n, d) {
   const fila = txt => [...txt.padStart(W)].map(c => cel(c.trim())).join('');
   const casillas = `<span class="rs">${Array.from({ length: cols }, (_, i) => `<button class="c" data-k="${i}"></button>`).join('')}</span>`;
   const hoja = div
-    ? `<div class="cuaderno div"><div class="dividendo">${[...A].map(c => cel(c)).join('')}</div><div class="divisor"><div class="ln">${[...B].map(c => cel(c)).join('')}</div><div class="ln" id="cresp">${casillas}</div></div></div>`
+    ? `<div class="cuaderno div"><div class="ln"><span class="pad" style="width:calc(var(--c) * ${B.length} + 4px)"></span><div class="ln" id="cresp">${cel().repeat(Math.max(0, A.length - cols))}${casillas}</div></div>
+        <div class="ln"><div class="ln">${[...B].map(c => cel(c)).join('')}</div><div class="ln casa">${[...A].map(c => cel(c)).join('')}</div></div></div>`
     : `<div class="cuaderno"><div class="ln">${fila(A)}</div><div class="ln">${fila(op + B.padStart(W - 1))}</div><div class="raya"></div><div class="ln" id="cresp">${cel().repeat(W - cols)}${casillas}</div></div>`;
   abrir(`${cabeza(n)}<p class="globo">${esc(n.pide)}</p>
     <div class="pregunta"><span class="pill">${CAT.mate} · hasta ${d.pts} 🪙</span><h3>Resuelve la cuenta</h3></div>${hoja}
@@ -808,7 +810,7 @@ $('#b-mapa').onclick = () => {
     g.fillStyle = '#7a4a00'; g.font = 'bold 8px sans-serif'; g.fillText(E.npcs[n.id] ? '!' : '·', (n.x + .5) * s, (n.y + .55) * s);
   }
   g.font = '9px sans-serif';
-  for (const h of E.hallados) g.fillText('⭐', (h.x + .5) * s, (h.y + .5) * s);
+  for (const h of E.hallados) g.drawImage(img(ARTE + 'estrella.svg'), (h.x + .5) * s - 5, (h.y + .5) * s - 5, 10, 10);
   const [px, py] = casillaDe();
   g.strokeStyle = '#fff'; g.lineWidth = 3; g.fillStyle = '#3a86ff'; g.beginPath(); g.arc((px + .5) * s, (py + .5) * s, 5, 0, 7); g.fill(); g.stroke();
 };
@@ -926,6 +928,7 @@ async function iniciar() {
   explorado = new Uint8Array(N * N);
   cargarExp();
   for (const n of M.npcs) for (const p of ['idle', 'think']) img(poseSrc(n.sprite, p));
+  for (const f of ['estrella', 'brillo', 'pala']) img(ARTE + f + '.svg');
   for (const a of [...M.altos, ...M.deco]) if (a[2].startsWith('assets/')) img(a[2]);
   await Promise.all([...imgs.values()].map(i => (i.decode ? i.decode().catch(() => {}) : Promise.resolve())));
   pintarFondo();

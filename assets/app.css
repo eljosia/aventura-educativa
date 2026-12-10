@@ -188,10 +188,9 @@ label { display: block; font-weight: 700; margin: 12px 0 4px; font-size: 14px; }
 .cuaderno button.c.act { background: #ffe9808a; border-bottom-color: #c0392b; }
 .cuaderno .bien button.c { background: #b9f0cd; }
 .cuaderno .mal button.c { background: #ffc9bd; }
-.cuaderno.div { flex-direction: row !important; align-items: flex-start; }
-.cuaderno.div .dividendo { display: flex; padding-right: 2px; }
-.cuaderno.div .divisor { border-left: 4px solid #24408e; }
-.cuaderno.div .divisor .ln:first-child { border-bottom: 4px solid #24408e; }
+.cuaderno.div { align-items: flex-start; }
+.cuaderno.div .pad { flex: none; }
+.cuaderno.div .casa { border-left: 4px solid #24408e; border-top: 4px solid #24408e; }   /* la "casita": el dividendo adentro, el divisor afuera y el cociente sobre el techo */
 #hoja > .cuaderno { display: flex; flex-direction: column; width: max-content; max-width: 100%; margin-left: auto; margin-right: auto; }
 .tecl { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; max-width: 420px; margin: 6px auto; }
 .tecl button { min-height: 48px; font-size: 22px; padding: 0; font-weight: 800; background: #fff; border: 3px solid var(--borde); border-radius: 14px; }
