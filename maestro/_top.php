@@ -1,6 +1,9 @@
 <?php
 require __DIR__ . '/../lib.php';
 
+// Página cargada dentro de la ventana modal (?m=1 al abrirla; el encabezado Sec-Fetch-Dest cubre las redirecciones).
+function en_marco(): bool { return isset($_GET['m']) || ($_SERVER['HTTP_SEC_FETCH_DEST'] ?? '') === 'iframe'; }
+
 function cabecera(string $titulo, string $act): void {
     $ic = [
         'index'     => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
@@ -11,10 +14,10 @@ function cabecera(string $titulo, string $act): void {
     $nav = ['index' => 'Alumnos', 'lecturas' => 'Lecturas', 'problemas' => 'Preguntas', 'progreso' => 'Progreso'];
     ?><!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#1f6b50">
+<meta name="theme-color" content="#ffffff">
 <title><?= h($titulo) ?> · Panel del maestro</title>
-<link rel="stylesheet" href="../assets/app.css"><link rel="stylesheet" href="../assets/maestro.css"></head>
-<body class="maestro">
+<link rel="stylesheet" href="../assets/app.css"><link rel="stylesheet" href="../assets/maestro.css?v=<?= filemtime(__DIR__ . '/../assets/maestro.css') ?>"></head>
+<body class="maestro<?= en_marco() ? ' en-modal' : '' ?>">
 <a class="m-salto" href="#contenido">Saltar al contenido</a>
 <header class="m-top">
   <span class="m-marca"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/></svg><b>Tierra del Saber</b><small>Panel del maestro</small></span>
@@ -25,13 +28,17 @@ function cabecera(string $titulo, string $act): void {
 </nav>
 <main class="cont" id="contenido">
 <?php
-    if (!empty($_SESSION['flash'])) { echo $_SESSION['flash']; unset($_SESSION['flash']); }
+    // El marco no consume el aviso: se muestra al recargar la página que abrió la ventana.
+    if (!empty($_SESSION['flash']) && !en_marco()) { echo $_SESSION['flash']; unset($_SESSION['flash']); }
 }
 
 // Tablas apilables en pantallas pequeñas: cada celda toma su etiqueta del encabezado.
 function pie(): void {
-    echo '</main><script>document.querySelectorAll("table").forEach(t=>{const h=[...t.querySelectorAll("tr:first-child th")].map(x=>x.textContent.trim());t.querySelectorAll("tr").forEach(r=>[...r.children].forEach((c,i)=>{if(c.tagName==="TD"&&h[i])c.dataset.l=h[i]}))})</script></body></html>';
+    echo '</main><script src="../assets/maestro.js?v=' . filemtime(__DIR__ . '/../assets/maestro.js') . '"></script><script>document.querySelectorAll("table").forEach(t=>{const h=[...t.querySelectorAll("tr:first-child th")].map(x=>x.textContent.trim());t.querySelectorAll("tr").forEach(r=>[...r.children].forEach((c,i)=>{if(c.tagName==="TD"&&h[i])c.dataset.l=h[i]}))})</script></body></html>';
 }
+
+// Estrella en SVG (sin emoji) para el conteo de estrellas.
+function est(): string { return '<svg class="est" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></svg>'; }
 
 function aviso(string $html, bool $ok = true): string { return '<div class="' . ($ok ? 'aviso-ok' : 'aviso-mal') . '">' . $html . '</div>'; }
 

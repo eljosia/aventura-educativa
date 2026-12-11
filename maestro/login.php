@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && csrf_ok()) {
 }
 ?><!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Panel del maestro</title><link rel="stylesheet" href="../assets/app.css"><link rel="stylesheet" href="../assets/maestro.css"></head>
+<title>Panel del maestro</title><link rel="stylesheet" href="../assets/app.css"><link rel="stylesheet" href="../assets/maestro.css?v=<?= filemtime(__DIR__ . '/../assets/maestro.css') ?>"></head>
 <body class="maestro m-login">
 <form class="login-m panel" method="post">
   <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/></svg>Panel del maestro</h1>

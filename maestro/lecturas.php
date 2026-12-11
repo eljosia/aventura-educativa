@@ -14,7 +14,7 @@ cabecera('Lecturas', 'lecturas');
 ?>
 <h1>Lecturas</h1>
 <p>Cada lectura la entregan los lectores del mapa, dando prioridad a la zona que elijas. El alumno la lee en voz alta, y después responde tus preguntas.</p>
-<a class="btn" href="lectura.php">+ Nueva lectura</a>
+<a class="btn" href="lectura.php" data-modal>+ Nueva lectura</a>
 <div class="panel tabla-wrap">
 <?php if (!$ls): ?><p>Aún no hay lecturas.</p><?php else: ?>
 <table>
@@ -24,7 +24,7 @@ cabecera('Lecturas', 'lecturas');
     <td><b><?= h($l['titulo']) ?></b></td>
     <td><?= h(ZONAS[$l['zona']]['nombre'] ?? $l['zona']) ?></td>
     <td><?= $l['np'] ?></td><td><?= $l['aprobar_pct'] ?>%</td><td><?= $l['ni'] ?></td>
-    <td style="white-space:nowrap"><a class="btn chico sec" href="lectura.php?id=<?= $l['id'] ?>">Editar</a>
+    <td style="white-space:nowrap"><a class="btn chico sec" href="lectura.php?id=<?= $l['id'] ?>" data-modal>Editar</a>
       <form method="post" style="display:inline" onsubmit="return confirm('¿Borrar esta lectura y sus resultados?')"><?= csrf_campo() ?><input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="<?= $l['id'] ?>"><button class="btn chico rojo">Borrar</button></form></td>
   </tr>
   <?php endforeach; ?>

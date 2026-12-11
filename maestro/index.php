@@ -23,14 +23,6 @@ case 'alumnos':
     if ($lista) $_SESSION['flash'] = aviso('<b>Anota los PIN ahora</b>, no se vuelven a mostrar (puedes generar uno nuevo cuando quieras):<ul>' . $lista . '</ul>');
     redirect('index.php');
 
-case 'pin':
-    if ($a = $mio((int)$_POST['id'])) {
-        $pin = str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
-        q('UPDATE alumnos SET pin=?, fallos=0, bloqueado_hasta=NULL WHERE id=?', [password_hash($pin, PASSWORD_DEFAULT), $a['id']]);
-        $_SESSION['flash'] = aviso('Nuevo PIN de <b>' . h($a['nombre']) . '</b>: <b style="font-size:22px">' . $pin . '</b>');
-    }
-    redirect('index.php');
-
 case 'borrar':
     if ($a = $mio((int)$_POST['id'])) q('DELETE FROM alumnos WHERE id=?', [$a['id']]);
     redirect('index.php');
@@ -51,18 +43,19 @@ foreach ($grupos as $g):
   <h2><?= h($g['nombre']) ?> · código <span class="codigo"><?= h($g['codigo']) ?></span></h2>
   <?php if ($als): ?>
   <div class="tabla-wrap"><table>
-    <tr><th></th><th>Alumno</th><th>Nivel</th><th>Estrellas</th><th>XP</th><th>Monedas</th><th>Lecturas aprobadas</th><th>Último PPM</th><th>Última conexión</th><th></th></tr>
+    <tr><th></th><th>Alumno</th><th>PIN</th><th>Nivel</th><th>Estrellas</th><th>XP</th><th>Monedas</th><th>Lecturas aprobadas</th><th>Último PPM</th><th>Última conexión</th><th></th></tr>
     <?php foreach ($als as $a): ?>
     <tr>
       <td><?= cara($a['avatar'], '../') ?></td>
-      <td><a href="progreso.php?alumno=<?= $a['id'] ?>"><b><?= h($a['nombre']) ?></b></a></td>
+      <td><a href="progreso.php?alumno=<?= $a['id'] ?>" data-modal><b><?= h($a['nombre']) ?></b></a></td>
+      <td><?= $a['pin_claro'] !== null ? '<span class="codigo">' . h($a['pin_claro']) . '</span>' : '—' ?></td>
       <?php $nv = nivel_de((int)$a['puntos_total']); ?>
-      <td><?= $nv ?></td><td>⭐ <?= estrellas_de($nv) ?></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td>
+      <td><?= $nv ?></td><td><span><?= est() . estrellas_de($nv) ?></span></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td>
       <td><?= $a['aprobadas'] ?></td>
       <td><?= $a['ppm'] ?? '—' ?></td>
       <td><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></td>
-      <td style="white-space:nowrap">
-        <form method="post" style="display:inline"><?= csrf_campo() ?><input type="hidden" name="accion" value="pin"><input type="hidden" name="id" value="<?= $a['id'] ?>"><button class="btn chico sec">Nuevo PIN</button></form>
+      <td>
+        <a class="btn chico sec" href="pin.php?alumno=<?= $a['id'] ?>" data-modal>Cambiar PIN</a>
         <form method="post" style="display:inline" onsubmit="return confirm('¿Borrar a <?= h(addslashes($a['nombre'])) ?> y todo su progreso?')"><?= csrf_campo() ?><input type="hidden" name="accion" value="borrar"><input type="hidden" name="id" value="<?= $a['id'] ?>"><button class="btn chico rojo">Borrar</button></form>
       </td>
     </tr>

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS alumnos (
   grupo_id INT NOT NULL,
   nombre VARCHAR(60) NOT NULL,
   pin VARCHAR(255) NOT NULL,
+  pin_claro CHAR(4) NULL, -- el maestro puede ver y cambiar el PIN (4 dígitos: el hash solo protege de cara a fuera, no de un ataque de fuerza bruta)
   avatar VARCHAR(16) NOT NULL DEFAULT '', -- personaje elegido (carpeta en assets/personajes); vacío = aún no elige
   marco VARCHAR(24) NULL,
   puntos INT NOT NULL DEFAULT 0,

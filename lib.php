@@ -109,8 +109,12 @@ function codigo_unico(): string {
 // Alumno nuevo; elegirá su personaje la primera vez que entre. Devuelve el PIN en claro (solo se muestra una vez).
 function crear_alumno(int $grupo, string $nombre, ?string $pin = null): string {
     $pin ??= str_pad((string)random_int(0, 9999), 4, '0', STR_PAD_LEFT);
-    q('INSERT INTO alumnos (grupo_id,nombre,pin) VALUES (?,?,?)', [$grupo, $nombre, password_hash($pin, PASSWORD_DEFAULT)]);
+    q('INSERT INTO alumnos (grupo_id,nombre,pin,pin_claro) VALUES (?,?,?,?)', [$grupo, $nombre, password_hash($pin, PASSWORD_DEFAULT), $pin]);
     return $pin;
+}
+
+function poner_pin(int $alumno, string $pin): void {
+    q('UPDATE alumnos SET pin=?, pin_claro=?, fallos=0, bloqueado_hasta=NULL WHERE id=?', [password_hash($pin, PASSWORD_DEFAULT), $pin, $alumno]);
 }
 
 // Carita del personaje para tablas del panel. $base = ruta relativa a la raíz del juego ('' o '../').

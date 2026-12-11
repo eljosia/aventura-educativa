@@ -62,7 +62,7 @@ cabecera($id ? 'Editar lectura' : 'Nueva lectura', 'lecturas');
   <h2>Preguntas de opción múltiple</h2>
   <div id="preguntas"></div>
   <button type="button" class="btn sec" id="nueva">+ Agregar pregunta</button>
-  <div class="fila"><button class="btn">Guardar lectura</button><a class="btn sec" href="lecturas.php">Cancelar</a></div>
+  <div class="fila"><button class="btn">Guardar lectura</button><a class="btn sec" href="lecturas.php" data-cerrar-modal>Cancelar</a></div>
   <?php if ($id): ?><p class="mini">Al guardar se reemplazan las preguntas; las estadísticas por pregunta de intentos anteriores se reinician.</p><?php endif; ?>
 </form>
 <script>

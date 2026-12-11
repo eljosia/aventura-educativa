@@ -21,12 +21,12 @@ if (!empty($_GET['alumno'])) {
     $tes = (int)q('SELECT COUNT(*) FROM tesoro_alumno WHERE alumno_id=?', [$a['id']])->fetchColumn();
     cabecera($a['nombre'], 'progreso');
     ?>
-    <p><a href="progreso.php?grupo=<?= $a['grupo_id'] ?>">← Volver al grupo <?= h($a['grupo']) ?></a></p>
+    <?php if (!en_marco()): ?><p><a href="progreso.php?grupo=<?= $a['grupo_id'] ?>">← Volver al grupo <?= h($a['grupo']) ?></a></p><?php endif; ?>
     <h1><?= cara($a['avatar'], '../') ?> <?= h($a['nombre']) ?></h1>
     <div class="cols">
       <?php $nv = nivel_de((int)$a['puntos_total']); ?>
       <div class="panel dato"><b><?= $nv ?></b> nivel<br><span class="mini"><?= $a['puntos_total'] ?> XP</span></div>
-      <div class="panel dato"><b>⭐ <?= estrellas_de($nv) ?></b> estrellas<br><span class="mini">Monedas disponibles: <?= $a['puntos'] ?></span></div>
+      <div class="panel dato"><b><?= est() . estrellas_de($nv) ?></b> estrellas<br><span class="mini">Monedas disponibles: <?= $a['puntos'] ?></span></div>
       <div class="panel dato"><b><?= $tes ?></b> tesoros hallados</div>
       <div class="panel dato"><b style="font-size:1.15rem"><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></b> última conexión</div>
     </div>
@@ -86,8 +86,8 @@ $dificiles = q('SELECT p.texto, l.titulo, COUNT(*) AS n, SUM(1-r.correcta) AS nf
   <h2>Alumnos</h2>
   <table><tr><th></th><th>Alumno</th><th>Lecturas aprobadas</th><th>Aciertos en lectura</th><th>Último PPM</th><th>Nivel</th><th>Estrellas</th><th>XP</th><th>Monedas</th><th>Última conexión</th></tr>
   <?php foreach ($als as $a): ?>
-    <tr><td><?= cara($a['avatar'], '../') ?></td><td><a href="progreso.php?alumno=<?= $a['id'] ?>"><b><?= h($a['nombre']) ?></b></a></td><td><?= $a['aprobadas'] ?></td>
-      <td><?= $pct($a['pct_lect']) ?></td><td><?= $a['ppm'] ?? '—' ?></td><?php $nv = nivel_de((int)$a['puntos_total']); ?><td><?= $nv ?></td><td>⭐ <?= estrellas_de($nv) ?></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td><td><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></td></tr>
+    <tr><td><?= cara($a['avatar'], '../') ?></td><td><a href="progreso.php?alumno=<?= $a['id'] ?>" data-modal><b><?= h($a['nombre']) ?></b></a></td><td><?= $a['aprobadas'] ?></td>
+      <td><?= $pct($a['pct_lect']) ?></td><td><?= $a['ppm'] ?? '—' ?></td><?php $nv = nivel_de((int)$a['puntos_total']); ?><td><?= $nv ?></td><td><span><?= est() . estrellas_de($nv) ?></span></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td><td><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></td></tr>
   <?php endforeach; ?></table>
 </div>
 
