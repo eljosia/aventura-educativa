@@ -219,9 +219,9 @@ Maestro de prueba: `maestro@demo.com` / `maestro123`. Alumnos de prueba: Ana 111
 - Atajos: la posición la envía el cliente (sin anti-trampa); el mapa explorado se guarda solo en el dispositivo; `progreso.php` aún no muestra estadísticas por categoría del banco.
 - Vidas: 5 ❤️ máx; -1 al fallar una pregunta (2 intentos); +1 por tesoro; +1/+2 al aprobar una lectura (90%+). Con 0, solo Clara y los lectores dan lecturas (se puede releer).
 - Al aprobar una lectura: vidas ilimitadas 5 min (INF_MIN en lib.php, columna alumnos.inf_hasta); el HUD muestra ♾️ con cuenta regresiva.
-- Vidas y niveles: fallar pregunta o no aprobar lectura = -1 ❤️; a los 30 min (REGEN_MIN) de la primera vida perdida se recuperan todas; XP = puntos_total, nivel = 1+floor(sqrt(xp/10)); subir de nivel recupera todas las vidas.
+- Vidas y niveles: fallar pregunta o no aprobar lectura = -1 ❤️; cada 15 min (REGEN_MIN) se recupera 1 vida, contando desde la primera perdida; XP = puntos_total, nivel = 1+floor(sqrt(xp/10)); subir de nivel recupera todas las vidas.
 - Banner superior rediseñado con íconos PNG de Flaticon (assets/iconos/, créditos en CREDITOS.txt y en el login).
 - Lecturas de demo largas (~400 palabras, 8 preguntas) en lecturas_demo.php; cargar_lecturas_demo() en lib.php.
-- Vidas más difíciles: sin vida por tesoro; +1 vida solo la primera vez que se aprueba cada lectura (+2 y 3 min ilimitadas si es perfecta); releer no da vidas; subir de nivel da +1; regeneración total a los 30 min.
+- Vidas más difíciles: sin vida por tesoro; +1 vida solo la primera vez que se aprueba cada lectura (+2 y 3 min ilimitadas si es perfecta); releer no da vidas; subir de nivel da +1; 1 vida cada 15 min.
 - Lecturas de demo: 19 (lecturas_demo*.php, ~300-450 palabras, 8 preguntas c/u); cargar_lecturas_demo() es idempotente y salta las que ya existen por título.
 - Panel del maestro rediseñado (assets/maestro.css + maestro/_top.php): tema claro, barra lateral ≥760px, pestañas inferiores en móvil, tablas que se apilan como tarjetas <720px, íconos SVG.

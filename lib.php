@@ -53,18 +53,23 @@ function alumno(): ?array {
 
 // Nivel por experiencia (XP = puntos_total, nunca se gasta): XP para el nivel n = 4·(n-1)²  → nivel 5 a 64 XP, 10 a 324, 30 a 3364.
 function nivel_de(int $xp): int { return 1 + (int)floor(sqrt($xp / 4)); }
-// Estrellas (logro, no se gastan): 1 por cada 5 niveles. Las monedas 🪙 son `puntos`, que sí se gastan en la tienda.
-function estrellas_de(int $nivel): int { return intdiv($nivel, 5); }
+// Estrellas (logro, no se gastan): 1 de regalo + 1 por nivel hasta el 3 + 1 al llegar al 5 + 1 al llegar al 10 + 1 cada 5 niveles desde ahí; más las que dan los tesoros ($extra).
+// Las monedas 🪙 son `puntos`, que sí se gastan en la tienda.
+function estrellas_de(int $nivel, int $extra = 0): int { return 1 + min(max($nivel - 1, 0), 2) + ($nivel >= 5) + ($nivel >= 10) + intdiv(max(0, $nivel - 10), 5) + $extra; }
 
 function yo(int $aid): array {
-    // A los REGEN_MIN minutos de haber perdido la primera vida se recuperan todas.
-    q('UPDATE alumnos SET vidas=?, vidas_desde=NULL WHERE id=? AND vidas_desde IS NOT NULL AND vidas_desde <= NOW() - INTERVAL ? MINUTE', [VIDAS_MAX, $aid, REGEN_MIN]);
-    $y = q('SELECT id,nombre,avatar,marco,puntos,vidas,puntos_total xp,
+    // Cada REGEN_MIN minutos desde la última vida recuperada (o desde la primera perdida) se recupera 1 vida; al llegar al máximo el reloj se apaga.
+    $r = q('SELECT vidas, FLOOR(TIMESTAMPDIFF(SECOND, vidas_desde, NOW()) / ?) n FROM alumnos WHERE id=? AND vidas_desde IS NOT NULL', [REGEN_MIN * 60, $aid])->fetch();
+    if ($r && $r['n'] > 0) {
+        $v = min(VIDAS_MAX, (int)$r['vidas'] + (int)$r['n']);
+        q('UPDATE alumnos SET vidas=?, vidas_desde=IF(?>=?, NULL, vidas_desde + INTERVAL ? MINUTE) WHERE id=?', [$v, $v, VIDAS_MAX, (int)$r['n'] * REGEN_MIN, $aid]);
+    }
+    $y = q('SELECT id,nombre,avatar,marco,puntos,vidas,puntos_total xp, estrellas_extra,
             GREATEST(0,COALESCE(TIMESTAMPDIFF(SECOND,NOW(),inf_hasta),0)) inf,
             IF(vidas_desde IS NULL,0,GREATEST(0,TIMESTAMPDIFF(SECOND,NOW(),vidas_desde + INTERVAL ? MINUTE))) regen FROM alumnos WHERE id=?', [REGEN_MIN, $aid])->fetch();
     $y['equipo'] = q('SELECT e.tipo, a.clave FROM equipado e JOIN articulos a ON a.id=e.articulo_id WHERE e.alumno_id=?', [$aid])->fetchAll(PDO::FETCH_UNIQUE);   // tipo => [clave]
     $y['nivel'] = nivel_de((int)$y['xp']);
-    $y['estrellas'] = estrellas_de($y['nivel']);
+    $y['estrellas'] = estrellas_de($y['nivel'], (int)$y['estrellas_extra']);
     $y['xp_ini'] = 4 * ($y['nivel'] - 1) ** 2;
     $y['xp_sig'] = 4 * $y['nivel'] ** 2;
     return $y;
@@ -153,7 +158,7 @@ function npc_por_id(int $id): ?array {
 }
 
 const VIDAS_MAX = 5;
-const REGEN_MIN = 30;   // minutos para recuperar todas las vidas
+const REGEN_MIN = 15;   // minutos para recuperar 1 vida
 const INF_MIN = 3;   // minutos de vidas ilimitadas tras aprobar una lectura
 const ESPERA_NPC_MIN = 3;           // minutos que un personaje agradecido tarda en pedir otra ayuda
 const PUNTOS_NIVEL = [1 => 5, 2 => 8, 3 => 12];

@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS alumnos (
   vidas TINYINT NOT NULL DEFAULT 5,
   inf_hasta DATETIME NULL,
   vidas_desde DATETIME NULL,
+  estrellas_extra SMALLINT NOT NULL DEFAULT 0, -- estrellas halladas en tesoros (las de nivel se calculan)
   creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (grupo_id) REFERENCES grupos(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -8,7 +8,7 @@ require __DIR__ . '/mundo_gen.php';
 
 foreach (array_filter(array_map('trim', explode(";\n", file_get_contents(__DIR__ . '/schema.sql')))) as $sql) db()->exec($sql);
 
-foreach (['pos_x' => 'TINYINT NOT NULL DEFAULT 25', 'pos_y' => 'TINYINT NOT NULL DEFAULT 27', 'objetivo' => 'SMALLINT NULL', 'isla' => 'TINYINT NOT NULL DEFAULT 1', 'vidas' => 'TINYINT NOT NULL DEFAULT 5', 'inf_hasta' => 'DATETIME NULL', 'vidas_desde' => 'DATETIME NULL', 'pin_claro' => 'CHAR(4) NULL'] as $col => $def) {
+foreach (['pos_x' => 'TINYINT NOT NULL DEFAULT 25', 'pos_y' => 'TINYINT NOT NULL DEFAULT 27', 'objetivo' => 'SMALLINT NULL', 'isla' => 'TINYINT NOT NULL DEFAULT 1', 'vidas' => 'TINYINT NOT NULL DEFAULT 5', 'inf_hasta' => 'DATETIME NULL', 'vidas_desde' => 'DATETIME NULL', 'pin_claro' => 'CHAR(4) NULL', 'estrellas_extra' => 'SMALLINT NOT NULL DEFAULT 0'] as $col => $def) {
     $hay = q("SELECT 1 FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='alumnos' AND column_name=?", [$col])->fetch();
     if (!$hay) { db()->exec("ALTER TABLE alumnos ADD COLUMN $col $def"); echo "Columna alumnos.$col agregada\n"; }
 }

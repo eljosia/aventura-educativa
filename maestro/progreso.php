@@ -26,7 +26,7 @@ if (!empty($_GET['alumno'])) {
     <div class="cols">
       <?php $nv = nivel_de((int)$a['puntos_total']); ?>
       <div class="panel dato"><b><?= $nv ?></b> nivel<br><span class="mini"><?= $a['puntos_total'] ?> XP</span></div>
-      <div class="panel dato"><b><?= est() . estrellas_de($nv) ?></b> estrellas<br><span class="mini">Monedas disponibles: <?= $a['puntos'] ?></span></div>
+      <div class="panel dato"><b><?= est() . estrellas_de($nv, (int)$a['estrellas_extra']) ?></b> estrellas<br><span class="mini">Monedas disponibles: <?= $a['puntos'] ?></span></div>
       <div class="panel dato"><b><?= $tes ?></b> tesoros hallados</div>
       <div class="panel dato"><b style="font-size:1.15rem"><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></b> última conexión</div>
     </div>
@@ -64,7 +64,7 @@ if (count($grupos) > 1) {
     echo '</select></div></form>';
 }
 
-$als = q("SELECT a.id,a.nombre,a.avatar,a.puntos_total,a.puntos,a.ultimo_acceso,
+$als = q("SELECT a.id,a.nombre,a.avatar,a.puntos_total,a.puntos,a.estrellas_extra,a.ultimo_acceso,
     (SELECT COUNT(DISTINCT lectura_id) FROM intentos i WHERE i.alumno_id=a.id AND i.tipo='lectura' AND i.aprobado=1) AS aprobadas,
     (SELECT ppm FROM intentos i WHERE i.alumno_id=a.id AND i.ppm IS NOT NULL ORDER BY i.id DESC LIMIT 1) AS ppm,
     (SELECT AVG(pct) FROM intentos i WHERE i.alumno_id=a.id AND i.tipo='lectura') AS pct_lect
@@ -87,7 +87,7 @@ $dificiles = q('SELECT p.texto, l.titulo, COUNT(*) AS n, SUM(1-r.correcta) AS nf
   <table><tr><th></th><th>Alumno</th><th>Lecturas aprobadas</th><th>Aciertos en lectura</th><th>Último PPM</th><th>Nivel</th><th>Estrellas</th><th>XP</th><th>Monedas</th><th>Última conexión</th></tr>
   <?php foreach ($als as $a): ?>
     <tr><td><?= cara($a['avatar'], '../') ?></td><td><a href="progreso.php?alumno=<?= $a['id'] ?>" data-modal><b><?= h($a['nombre']) ?></b></a></td><td><?= $a['aprobadas'] ?></td>
-      <td><?= $pct($a['pct_lect']) ?></td><td><?= $a['ppm'] ?? '—' ?></td><?php $nv = nivel_de((int)$a['puntos_total']); ?><td><?= $nv ?></td><td><span><?= est() . estrellas_de($nv) ?></span></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td><td><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></td></tr>
+      <td><?= $pct($a['pct_lect']) ?></td><td><?= $a['ppm'] ?? '—' ?></td><?php $nv = nivel_de((int)$a['puntos_total']); ?><td><?= $nv ?></td><td><span><?= est() . estrellas_de($nv, (int)$a['estrellas_extra']) ?></span></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td><td><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></td></tr>
   <?php endforeach; ?></table>
 </div>
 

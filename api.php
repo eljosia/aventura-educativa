@@ -158,9 +158,11 @@ case 'escarbar': {
     foreach (mundo()['tesoros'] as $t) {
         if (in_array($t['i'], $ya) || hypot($t['x'] - $x, $t['y'] - $y) > 1.6) continue;
         q('INSERT IGNORE INTO tesoro_alumno (alumno_id,tesoro) VALUES (?,?)', [$aid, $t['i']]);
-        dar_puntos($aid, $t['puntos'], max(1, intdiv($t['puntos'], 10)));   // el tesoro da monedas, casi nada de XP: el nivel se gana con lecturas y mates
+        $estrella = random_int(1, 100) <= 40;   // 60% monedas (casi nada de XP: el nivel se gana con lecturas y mates), 40% una estrella sin monedas ni XP
+        if ($estrella) q('UPDATE alumnos SET estrellas_extra=estrellas_extra+1 WHERE id=?', [$aid]);
+        else dar_puntos($aid, $t['puntos'], max(1, intdiv($t['puntos'], 10)));
         if ($obj === $t['i']) q('UPDATE alumnos SET objetivo=NULL WHERE id=?', [$aid]);
-        $hallados[] = ['i' => $t['i'], 'x' => $t['x'], 'y' => $t['y'], 'puntos' => $t['puntos']];
+        $hallados[] = ['i' => $t['i'], 'x' => $t['x'], 'y' => $t['y'], 'puntos' => $estrella ? 0 : $t['puntos'], 'estrella' => $estrella];
         break;
     }
     $out(['hallados' => $hallados]);

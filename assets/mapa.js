@@ -30,8 +30,8 @@ function pintarVidas() {
   const s = Math.ceil((infFin - Date.now()) / 1000), r = Math.ceil((regenFin - Date.now()) / 1000);
   el.classList.toggle('inf', s > 0);
   el.innerHTML = [0, 1, 2, 3, 4].map(i => ico(i < YO.vidas || s > 0 ? 'corazon' : 'corazon-vacio', 'corazon')).join('')
-    + (s > 0 ? `<small>Ilimitadas ${mmss(s)}</small>` : YO.vidas < 5 && regenFin ? `<small>Todas en ${mmss(Math.max(0, r))}</small>` : '');
-  if (regenFin && r <= 0 && YO.vidas < 5 && !avisado) { avisado = true; api('estado'); }   // el servidor ya las regeneró
+    + (s > 0 ? `<small>Ilimitadas ${mmss(s)}</small>` : YO.vidas < 5 && regenFin ? `<small>+1 en ${mmss(Math.max(0, r))}</small>` : '');
+  if (regenFin && r <= 0 && YO.vidas < 5 && !avisado) { avisado = true; api('estado'); }   // el servidor ya recuperó una vida
 }
 setInterval(pintarVidas, 1000);
 
@@ -41,7 +41,7 @@ function setYo(y) {
   const pct = Math.round(100 * (y.xp - y.xp_ini) / (y.xp_sig - y.xp_ini));
   $('#hud-yo').innerHTML = `<div class="yo-cara">${av(y.avatar, y.marco)}<span class="nivel">${y.nivel}</span></div>
     <div class="yo-datos">
-      <div class="fila"><b class="nombre">${esc(y.nombre)}</b><span class="pts" title="Monedas">🪙${y.puntos}</span>${y.estrellas ? `<span class="pts" title="Estrellas: 1 por cada 5 niveles">${ico('estrella')}${y.estrellas}</span>` : ''}</div>
+      <div class="fila"><b class="nombre">${esc(y.nombre)}</b><span class="pts" title="Monedas">🪙${y.puntos}</span>${y.estrellas ? `<span class="pts" title="Estrellas: por subir de nivel y por tesoros">${ico('estrella')}${y.estrellas}</span>` : ''}</div>
       <div class="xp" title="Experiencia"><i style="width:${pct}%"></i><em>Nivel ${y.nivel} · ${y.xp - y.xp_ini}/${y.xp_sig - y.xp_ini} XP</em></div>
       <div class="vidas" id="vidas"></div>
     </div>`;
@@ -297,7 +297,7 @@ async function terminarCava() {
     celebrar();
     const p = aPantalla(yo.px, yo.py - 60);
     confeti(p[0], p[1]);
-    toast(`🎁 ¡Tesoro! +${h.puntos} 🪙`);
+    toast(h.estrella ? '⭐ ¡Encontraste una estrella!' : `🎁 ¡Tesoro! +${h.puntos} 🪙`);
   }
   if (!(d.hallados || []).length) { E.grietas = E.grietas.filter(v => v !== g); toast('Aquí ya no hay nada'); }
   brujula();

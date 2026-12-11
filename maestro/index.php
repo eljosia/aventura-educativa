@@ -50,7 +50,7 @@ foreach ($grupos as $g):
       <td><a href="progreso.php?alumno=<?= $a['id'] ?>" data-modal><b><?= h($a['nombre']) ?></b></a></td>
       <td><?= $a['pin_claro'] !== null ? '<span class="codigo">' . h($a['pin_claro']) . '</span>' : '—' ?></td>
       <?php $nv = nivel_de((int)$a['puntos_total']); ?>
-      <td><?= $nv ?></td><td><span><?= est() . estrellas_de($nv) ?></span></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td>
+      <td><?= $nv ?></td><td><span><?= est() . estrellas_de($nv, (int)$a['estrellas_extra']) ?></span></td><td><?= $a['puntos_total'] ?></td><td><?= $a['puntos'] ?></td>
       <td><?= $a['aprobadas'] ?></td>
       <td><?= $a['ppm'] ?? '—' ?></td>
       <td><?= $a['ultimo_acceso'] ? h($a['ultimo_acceso']) : 'Nunca' ?></td>
