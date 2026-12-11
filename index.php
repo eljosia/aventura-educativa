@@ -39,6 +39,6 @@ if (alumno()) redirect('mapa.php');
 </main>
 <a class="solo-maestro" href="maestro/login.php">Soy maestro</a>
 <p class="solo-maestro">Personajes: <a href="https://kenney.nl" style="color:inherit">Kenney.nl</a> (CC0) · Iconos: <a href="https://www.flaticon.com" style="color:inherit">Flaticon</a> (Kason Koo, Magnific, Aldo Cervantes, redempticon, justicon)</p>
-<script src="assets/login.js"></script>
+<script src="assets/login.js?v=<?= filemtime(__DIR__ . '/assets/login.js') ?>"></script>
 </body>
 </html>

@@ -17,7 +17,10 @@ async function buscar() {
   const codigo = $('#codigo').value.trim().toUpperCase();
   if (!codigo) return;
   const d = await api('grupo', null, '&codigo=' + encodeURIComponent(codigo));
-  if (d.error) { $('#err1').textContent = d.error; return ver(1); }
+  if (d.error) {   // un código guardado que ya no existe (p. ej. se reinició el grupo) llenaba el campo y no dejaba escribir el nuevo
+    $('#err1').textContent = d.error; localStorage.removeItem('codigo'); ver(1);
+    $('#codigo').value = ''; return $('#codigo').focus();
+  }
   localStorage.setItem('codigo', codigo);
   $('#lista').innerHTML = d.alumnos.map(a =>
     `<button class="alumno" data-id="${a.id}" data-n="${esc(a.nombre)}" data-av="${esc(a.avatar)}" data-m="${esc(a.marco || '')}">${av(a.avatar, a.marco)}<b>${esc(a.nombre)}</b></button>`
