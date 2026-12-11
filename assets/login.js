@@ -45,7 +45,7 @@ async function tecla(k) {
 }
 
 $('#sig').onclick = buscar;
-$('#codigo').onkeydown = e => e.key === 'Enter' && buscar();
+$('#codigo').onkeydown = e => { if (e.key === 'Enter') buscar(); };   // sin devolver false: un onkeydown que devuelve false cancela la tecla (no dejaba escribir ni borrar)
 $('#atras').onclick = () => ver(1);
 $('#atras3').onclick = () => ver(2);
 $('#lista').onclick = e => {
