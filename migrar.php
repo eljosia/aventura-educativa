@@ -29,5 +29,9 @@ if (!isset($m1['isla'])) {
 if (!q('SELECT 1 FROM mundo WHERE id=2')->fetch()) { guardar_mundo(generar_mundo(2)); echo "Isla 2 generada\n"; }
 foreach (q('SELECT id FROM maestros')->fetchAll(PDO::FETCH_COLUMN) as $mid) {
     if (!q('SELECT 1 FROM problemas WHERE maestro_id=? LIMIT 1', [$mid])->fetch()) { sembrar_catalogo((int)$mid); echo "Catálogo sembrado para el maestro $mid\n"; }
+    // Lecturas de ejemplo: solo agrega las que no existan por título (si borraste una, volverá a aparecer).
+    $antes = (int)q('SELECT COUNT(*) FROM lecturas WHERE maestro_id=?', [$mid])->fetchColumn();
+    cargar_lecturas_demo((int)$mid);
+    echo 'Lecturas agregadas al maestro ' . $mid . ': ' . ((int)q('SELECT COUNT(*) FROM lecturas WHERE maestro_id=?', [$mid])->fetchColumn() - $antes) . "\n";
 }
 echo "Listo.\n";
