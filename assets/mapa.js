@@ -65,7 +65,7 @@ function abrir(html, f = false) {
 // Voz de los personajes: mp3 por id de NPC en assets/voces; suena al abrir el diálogo, se corta al cerrarlo.
 let vozOn = localStorage.getItem('voz') !== '0', vozA = null;
 const pararVoz = () => { if (vozA) { vozA.pause(); vozA = null; } };
-const decir = n => { pararVoz(); if (vozOn) { vozA = new Audio(`assets/voces/${n.id}.mp3`); vozA.play().catch(() => {}); } };
+const decir = n => { pararVoz(); if (vozOn) { vozA = new Audio(`assets/voces/${n.voz}.mp3`); vozA.play().catch(() => {}); } };
 let cerradoEn = 0;   // un doble toque en "Seguir explorando" no debe atravesar el diálogo y tocar el mapa (abría otro problema)
 function cerrar() { pararVoz(); $('#hoja').classList.remove('abierta'); $('#velo').classList.remove('abierto'); cerradoEn = performance.now(); refrescarEstado(); }
 $('#velo').onclick = () => { if (!fija) cerrar(); };

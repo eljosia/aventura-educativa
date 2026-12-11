@@ -103,6 +103,8 @@ case 'lectura_enviar': {
 case 'mundo': {
     $m = mundo();
     unset($m['tesoros']);   // el servidor es el único que sabe dónde están
+    foreach ($m['npcs'] as &$n) $n['voz'] = substr(md5($n['pide']), 0, 12);   // el audio se busca por el texto, no por el id (los ids cambian al regenerar el mundo)
+    unset($n);
     $out(['mundo' => $m]);
 }
 
