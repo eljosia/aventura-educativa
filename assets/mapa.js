@@ -62,7 +62,12 @@ function abrir(html, f = false) {
   $('#velo').classList.add('abierto');
   $('#hoja').scrollTop = 0;
 }
-function cerrar() { $('#hoja').classList.remove('abierta'); $('#velo').classList.remove('abierto'); refrescarEstado(); }
+// Voz de los personajes: mp3 por id de NPC en assets/voces; suena al abrir el diálogo, se corta al cerrarlo.
+let vozOn = localStorage.getItem('voz') !== '0', vozA = null;
+const pararVoz = () => { if (vozA) { vozA.pause(); vozA = null; } };
+const decir = n => { pararVoz(); if (vozOn) { vozA = new Audio(`assets/voces/${n.id}.mp3`); vozA.play().catch(() => {}); } };
+let cerradoEn = 0;   // un doble toque en "Seguir explorando" no debe atravesar el diálogo y tocar el mapa (abría otro problema)
+function cerrar() { pararVoz(); $('#hoja').classList.remove('abierta'); $('#velo').classList.remove('abierto'); cerradoEn = performance.now(); refrescarEstado(); }
 $('#velo').onclick = () => { if (!fija) cerrar(); };
 $('#hoja').addEventListener('click', e => { if (e.target.closest('.cerrar') || e.target.closest('[data-cerrar]')) cerrar(); });
 
@@ -571,7 +576,7 @@ function bucle(ms) {
 //  Toques y teclado
 // ======================================================================
 cv.addEventListener('click', e => {
-  if (hojaAbierta() || yo.cava) return;
+  if (hojaAbierta() || yo.cava || performance.now() - cerradoEn < 500) return;
   const wx = cam.x + e.clientX / z, wy = cam.y + e.clientY / z;
   for (const g of E.grietas) if (Math.hypot(wx - (g.x + .5) * T, wy - (g.y + .5) * T) < T * .8) return irAGrieta(g);
   for (const n of M.npcs) {
@@ -604,6 +609,7 @@ async function hablar(n, ayuda = 0) {
   const d = await api('hablar', { npc: n.id, ayuda });
   if (d.recargar) return location.reload();
   if (d.error) return dialogo(n, d.error);
+  if (!ayuda && d.tipo !== 'espera' && d.tipo !== 'nada') decir(n);
   if (d.tipo === 'guia' || d.tipo === 'nada') return dialogo(n, d.texto);
   if (d.tipo === 'capitan') return capitan(n, d);
   if (d.tipo === 'espera') return dialogo(n, `¡Gracias por tu ayuda! Dame ${Math.max(1, Math.ceil(d.segundos / 60))} minuto(s) y quizá necesite algo más.`);
@@ -886,6 +892,9 @@ $('#b-tienda').onclick = async () => {
   pintar();
 };
 
+const pintarVoz = () => { $('#b-voz').classList.toggle('off', !vozOn); };
+$('#b-voz').onclick = () => { vozOn = !vozOn; localStorage.setItem('voz', vozOn ? '1' : '0'); if (!vozOn) pararVoz(); pintarVoz(); };
+pintarVoz();
 $('#b-salir').onclick = async () => { await api('salir', {}); location.href = 'index.php'; };
 
 // ======================================================================

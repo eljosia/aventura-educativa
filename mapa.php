@@ -19,6 +19,7 @@ $yo = yo((int)$al['id']);
     <button id="b-mapa"><img src="assets/iconos/mapa.png" alt=""><span>Mapa</span></button>
     <button id="b-diario"><img src="assets/iconos/mochila.png" alt=""><span>Diario</span></button>
     <button id="b-tienda"><img src="assets/iconos/tienda.png" alt=""><span>Tienda</span></button>
+    <button id="b-voz" aria-label="Voz de los personajes"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#4a4552" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#4a4552"/><path class="ondas" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="tacha" d="M16 9l6 6M22 9l-6 6"/></svg><span>Voz</span></button>
     <button id="b-salir"><img src="assets/iconos/salir.png" alt=""><span>Salir</span></button>
   </nav>
 </header>

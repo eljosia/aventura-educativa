@@ -166,6 +166,9 @@ case 'escarbar': {
 
 case 'hablar': {
     $npc = npc_por_id((int)($in['npc'] ?? 0)) ?? json_out(['error' => 'Personaje no encontrado', 'recargar' => true], 404);   // el mapa del navegador es de otra isla (viajó en otra pestaña)
+    // Un problema ya mostrado sigue siendo el mismo hasta que se responde (o pasan 20 min): cerrar y volver a abrir no lo cambia.
+    $pend = $_SESSION['pend'][$npc['id']] ?? null;
+    if ($pend && $pend['hasta'] > time() && ($npc['tipo'] !== 'capitan' || !empty($in['ayuda']))) { $_SESSION['reto'] = $pend['reto']; $out($pend['envio']); }
     unset($_SESSION['reto']);
     $viaje = 0;
     if ($npc['tipo'] === 'capitan') {   // el capitán ofrece pagar el pasaje o ganarlo ayudándolo con un reto de mates
@@ -212,14 +215,16 @@ case 'hablar': {
     shuffle($ops);
     $_SESSION['reto'] = ['npc' => $npc['id'], 'problema' => $p ? (int)$p['id'] : null, 'firma' => $firma, 'cat' => $cat, 'intentos' => 0,
                          'ok' => $cuenta ? $num : array_search(true, array_column($ops, 'ok'), true), 'cuenta' => (bool)$cuenta, 'pts' => PUNTOS_NIVEL[$nivel] ?? 5, 'expl' => $expl, 'bioma' => $npc['bioma'], 'viaje' => $viaje];
-    $out(['tipo' => 'problema', 'categoria' => $cat, 'texto' => $texto, 'opciones' => array_column($ops, 'texto'), 'cuenta' => $cuenta, 'pts' => $_SESSION['reto']['pts']]);
+    $envio = ['tipo' => 'problema', 'categoria' => $cat, 'texto' => $texto, 'opciones' => array_column($ops, 'texto'), 'cuenta' => $cuenta, 'pts' => $_SESSION['reto']['pts']];
+    $_SESSION['pend'][$npc['id']] = ['reto' => $_SESSION['reto'], 'envio' => $envio, 'hasta' => time() + 1200];
+    $out($envio);
 }
 
 case 'responder': {
     $r = $_SESSION['reto'] ?? json_out(['error' => 'No hay ninguna pregunta pendiente'], 400);
     $ok = (int)($in[$r['cuenta'] ? 'respuesta' : 'opcion'] ?? -1) === $r['ok'];   // cuenta: número tecleado; si no, índice de la opción
-    if (!$ok && ++$r['intentos'] < 2) { $_SESSION['reto'] = $r; $out(['ok' => false, 'final' => false]); }
-    unset($_SESSION['reto']);
+    if (!$ok && ++$r['intentos'] < 2) { $_SESSION['reto'] = $r; $_SESSION['pend'][$r['npc']]['reto'] = $r; $out(['ok' => false, 'final' => false]); }
+    unset($_SESSION['reto'], $_SESSION['pend'][$r['npc']]);
     if (!$ok && !(int)yo($aid)['inf']) perder_vida($aid);
     $pts = $ok ? ($r['intentos'] === 0 ? $r['pts'] : intdiv($r['pts'] + 1, 2)) : 0;
     $tope = false;
