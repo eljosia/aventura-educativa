@@ -63,7 +63,7 @@ function abrir(html, f = false) {
   $('#hoja').scrollTop = 0;
 }
 // Voz de los personajes: mp3 por id de NPC en assets/voces; suena al abrir el diálogo, se corta al cerrarlo.
-let vozOn = localStorage.getItem('voz') !== '0', vozA = null;
+let vozOn = false, vozA = null;   // voces apagadas y botón #b-voz oculto (hidden en mapa.php). Para reactivarlas: quitar hidden y poner vozOn = localStorage.getItem('voz') === '1'
 const pararVoz = () => { if (vozA) { vozA.pause(); vozA = null; } };
 const decir = n => { pararVoz(); if (vozOn) { vozA = new Audio(`assets/voces/${n.voz}.mp3`); vozA.play().catch(() => {}); } };
 let cerradoEn = 0;   // un doble toque en "Seguir explorando" no debe atravesar el diálogo y tocar el mapa (abría otro problema)

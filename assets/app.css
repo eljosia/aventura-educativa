@@ -82,6 +82,7 @@ body.mapa { margin: 0; overflow: hidden; background: #234d3a; overscroll-behavio
 .hud-btns { display: flex; gap: 4px; flex: none; }
 .hud-btns button { width: 50px; padding: 4px 0 3px; border: 0; border-radius: 12px; background: #f0ead6; display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 10px; font-weight: 800; color: #4a4552; }
 .hud-btns button img { width: 28px; height: 28px; object-fit: contain; }
+.hud-btns button[hidden] { display: none; }
 .hud-btns #b-voz .tacha { display: none; }
 .hud-btns #b-voz.off .tacha { display: block; stroke: #c0392b; }
 .hud-btns #b-voz.off .ondas { display: none; }
