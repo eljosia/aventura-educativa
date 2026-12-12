@@ -38,6 +38,11 @@ if (!$al) json_out(['error' => 'Sesión terminada', 'salir' => true], 401);
 $aid = (int)$al['id'];
 $mid = (int)$al['maestro_id'];
 $GLOBALS['isla'] = (int)($al['isla'] ?? 1) ?: 1;
+if ((int)$al['en_casa']) {   // por dentro de una casa: su mundo es el cuarto (isla 1000 + dueño); si la casa ya no existe se vuelve al mapa
+    if (q('SELECT 1 FROM casas WHERE alumno_id=?', [$al['en_casa']])->fetch()) $GLOBALS['isla'] = 1000 + (int)$al['en_casa'];
+    else { q('UPDATE alumnos SET en_casa=0, pos_x=25, pos_y=27 WHERE id=?', [$al['id']]); $al['en_casa'] = 0; }
+}
+$GLOBALS['grupo'] = (int)$al['grupo_id']; $GLOBALS['aid'] = $aid;
 $out = fn(array $d = []) => json_out($d + ['yo' => yo($aid)]);
 
 switch ($a) {
@@ -115,9 +120,10 @@ case 'estado': {
     $lect = (int)q('SELECT COUNT(*) FROM lecturas l WHERE l.maestro_id=? AND NOT EXISTS (SELECT 1 FROM intentos i WHERE i.alumno_id=? AND i.lectura_id=l.id)', [$mid, $aid])->fetchColumn();
     $obj = $al['objetivo'] === null ? null : (int)$al['objetivo'];
     $npcs = [];
-    foreach ($m['npcs'] as $n) {
+    foreach (array_merge($m['npcs'], npcs_casa()) as $n) {
         $hay = match ($n['tipo']) {
             'mate' => true,
+            'casa' => $n['dueno'] !== $aid,
             'lenguaje', 'logica' => ($sin[$n['tipo']] ?? 0) > 0,
             'sabio' => ($sin['acertijo'] ?? 0) > 0 && $obj === null,
             'lectura' => $lect > 0,
@@ -181,6 +187,10 @@ case 'hablar': {
         if ($nv < $cfg['nivel'] || !$cfg['costo']) $out(['tipo' => 'nada', 'texto' => 'Todavía no puedes zarpar hasta allá.']);
         $viaje = $dest;
     }
+    if ($npc['tipo'] === 'casa') {   // el dueño no se pregunta a sí mismo; a los visitantes les toca un problema según su nivel
+        if ($npc['dueno'] === $aid) $out(['tipo' => 'nada', 'texto' => '¡Esta es tu casa! Cuando otros exploradores la visiten, los recibirá tu personaje con una pregunta.']);
+        $nv0 = (int)yo($aid)['nivel']; $npc['nivel'] = $nv0 < 5 ? 1 : ($nv0 < 10 ? 2 : 3);
+    }
     $sin = (int)yo($aid)['vidas'] <= 0 && !(int)yo($aid)['inf'];
     if ($npc['tipo'] === 'guia' && !$sin) $out(['tipo' => 'guia', 'texto' => $npc['pide']]);
     if ($sin && !in_array($npc['tipo'], ['guia', 'lectura'], true))
@@ -196,10 +206,11 @@ case 'hablar': {
         $out(['tipo' => 'lectura', 'texto' => $npc['pide'], 'lectura' => (int)$l['id'], 'titulo' => $l['titulo']]);
     }
 
-    $cat = match ($npc['tipo']) { 'sabio' => 'acertijo', 'capitan' => 'mate', default => $npc['tipo'] };
+    $cat = match ($npc['tipo']) { 'sabio' => 'acertijo', 'capitan' => 'mate', 'casa' => ['mate', 'lenguaje', 'logica'][random_int(0, 2)], default => $npc['tipo'] };
     if ($cat === 'acertijo' && $al['objetivo'] !== null)
         $out(['tipo' => 'nada', 'texto' => 'Ya tienes una pista activa. ¡Sigue la brújula 🧭 hasta encontrar el tesoro y vuelve por otro acertijo!']);
     $p = elegir_problema($aid, $mid, $cat, (int)$npc['nivel']);
+    if ($npc['tipo'] === 'casa' && !$p) { $cat = 'mate'; $p = elegir_problema($aid, $mid, $cat, (int)$npc['nivel']); }   // sin preguntas de esa categoría: una cuenta
     $firma = null; $cuenta = null; $num = null;
     if ($cat === 'mate' && (!$p || random_int(0, 1))) {   // cuenta escrita al estilo cuaderno (el catálogo aporta los problemas con texto)
         $p = null;
@@ -242,6 +253,11 @@ case 'responder': {
        ON DUPLICATE KEY UPDATE ayudas=ayudas+VALUES(ayudas), libre_desde=VALUES(libre_desde)', [$aid, $r['npc'], (int)$ok, ESPERA_NPC_MIN]);
     dar_puntos($aid, $pts);
     if ($ok && !empty($r['viaje'])) $_SESSION['pase'] = $r['viaje'];   // pasaje ganado: lo canjea 'viajar'
+    $casa = null;
+    if ($ok && $r['npc'] >= 100000) {   // acertó la pregunta del dueño de una casa: ya puede entrar a ella
+        $casa = $r['npc'] - 100000;
+        q('INSERT IGNORE INTO casa_acceso (alumno_id,dueno_id) VALUES (?,?)', [$aid, $casa]);
+    }
     $objetivo = null;
     if ($ok && $r['cat'] === 'acertijo') {   // el Sabio revela un tesoro que aún no se ha descubierto
         $ya = q('SELECT tesoro FROM tesoro_alumno WHERE alumno_id=?', [$aid])->fetchAll(PDO::FETCH_COLUMN);
@@ -253,7 +269,7 @@ case 'responder': {
             $objetivo = ['x' => $libres[0]['x'], 'y' => $libres[0]['y']];
         }
     }
-    $out(['ok' => $ok, 'final' => true, 'correcta' => $r['ok'], 'explicacion' => $r['expl'], 'puntos' => $pts, 'tope' => $tope, 'objetivo' => $objetivo, 'npc' => $r['npc'], 'viaje' => $ok && !empty($r['viaje'])]);
+    $out(['ok' => $ok, 'final' => true, 'correcta' => $r['ok'], 'explicacion' => $r['expl'], 'puntos' => $pts, 'tope' => $tope, 'objetivo' => $objetivo, 'npc' => $r['npc'], 'casa' => $casa, 'viaje' => $ok && !empty($r['viaje'])]);
 }
 
 case 'viajar': {
@@ -276,6 +292,121 @@ case 'diario': {
           'total_npcs' => count(array_filter(mundo()['npcs'], fn($n) => !in_array($n['tipo'], ['guia', 'capitan'], true))),
           'lecturas' => (int)q("SELECT COUNT(DISTINCT lectura_id) FROM intentos WHERE alumno_id=? AND tipo='lectura' AND aprobado=1", [$aid])->fetchColumn(),
           'categorias' => $porCat]);
+}
+
+case 'casa': {
+    // Dentro de una casa: lo decorado (del dueño). En el mapa: las casas de la isla y los personajes de sus dueños.
+    $bl = require __DIR__ . '/casa_bloques.php';
+    $nom = fn(array $f) => (int)$f['grupo_id'] === (int)$al['grupo_id'] ? $f['nombre'] : 'Explorador';   // los nombres de otros grupos no se muestran
+    if ((int)$al['en_casa']) {
+        $d = (int)$al['en_casa'];
+        $f = q('SELECT nombre,grupo_id FROM alumnos WHERE id=?', [$d])->fetch();
+        $out(['dentro' => true, 'bloques' => $bl, 'mio' => $d === $aid, 'dueno' => $d, 'nombre' => $nom($f),
+              'celdas' => q('SELECT x,y,b FROM casa_obj WHERE alumno_id=?', [$d])->fetchAll()]);
+    }
+    $casas = [];
+    $acc = array_map('intval', q('SELECT dueno_id FROM casa_acceso WHERE alumno_id=?', [$aid])->fetchAll(PDO::FETCH_COLUMN));   // casas a las que ya acertó la pregunta
+    foreach (q('SELECT c.alumno_id,c.x,c.y,a.nombre,a.grupo_id FROM casas c JOIN alumnos a ON a.id=c.alumno_id WHERE c.isla=?', [$GLOBALS['isla']])->fetchAll() as $f)
+        $casas[] = ['dueno' => (int)$f['alumno_id'], 'x' => (int)$f['x'], 'y' => (int)$f['y'], 'nombre' => $nom($f), 'mia' => (int)$f['alumno_id'] === $aid, 'acceso' => (int)$f['alumno_id'] === $aid || in_array((int)$f['alumno_id'], $acc, true)];
+    $out(['dentro' => false, 'bloques' => $bl, 'casas' => $casas, 'costo' => COSTO_CASA, 'nivel' => NIVEL_CASA, 'tengo' => (bool)q('SELECT 1 FROM casas WHERE alumno_id=?', [$aid])->fetch(),
+          'npcs' => npcs_casa(), 'talados' => q('SELECT x,y FROM talados WHERE isla=?', [$GLOBALS['isla']])->fetchAll(PDO::FETCH_NUM)]);
+}
+
+// Talar un árbol o picar una roca suelta (no edificios, casas ni la fuente): desaparece para todos los alumnos.
+case 'talar': {
+    if ((int)$al['en_casa']) json_out(['error' => 'Aquí no hay nada que talar'], 400);
+    $x = (int)($in['x'] ?? -1); $y = (int)($in['y'] ?? -1);
+    foreach (mundo()['altos'] as [$ax, $ay, , $esc])
+        if ($ax === $x && $ay === $y && $esc < 2 && !($ax === 25 && $ay === 24)) {   // 25,24: fuente de la plaza
+            q('INSERT IGNORE INTO talados (isla,x,y) VALUES (?,?,?)', [$GLOBALS['isla'], $x, $y]);
+            $out(['ok' => true]);
+        }
+    json_out(['error' => 'Aquí no hay nada que talar'], 400);
+}
+
+// Construir (50 monedas) o mover (gratis) la casa: ocupa 2x2 casillas desde x,y. Los árboles y rocas sueltos que haya debajo se talan.
+case 'casa_construir': {
+    if ((int)$al['en_casa']) json_out(['error' => 'Sal de la casa primero'], 400);
+    $m = mundo(); $n = $m['n']; $isla = (int)$GLOBALS['isla'];
+    $x = (int)($in['x'] ?? -1); $y = (int)($in['y'] ?? -1);
+    if ($x < 1 || $y < 1 || $x > $n - 3 || $y > $n - 3) json_out(['error' => 'Ahí no cabe la casa'], 400);
+    $mia = q('SELECT isla,x,y FROM casas WHERE alumno_id=?', [$aid])->fetch();
+    if (!$mia && (int)yo($aid)['nivel'] < NIVEL_CASA) json_out(['error' => 'Necesitas nivel ' . NIVEL_CASA . ' para construir tu casa'], 400);
+    $suya = fn($cx, $cy) => $mia && (int)$mia['isla'] === $isla && $cx >= $mia['x'] && $cx <= $mia['x'] + 1 && $cy >= $mia['y'] && $cy <= $mia['y'] + 1;   // al mover, la casa de ahora no estorba
+    $arbol = [];
+    foreach ($m['altos'] as [$ax, $ay, , $esc]) $arbol[$ay * $n + $ax] = $esc;
+    $talar = [];
+    for ($j = 0; $j < 2; $j++) for ($i = 0; $i < 2; $i++) {
+        $k = ($y + $j) * $n + $x + $i;
+        if (in_array(hexdec($m['t'][$k]), [4, 5, 6, 7, 9], true)) json_out(['error' => 'Construye sobre pasto, arena o tierra: no en plaza, caminos ni agua'], 400);
+        if ($suya($x + $i, $y + $j) || $m['b'][$k] === '0') continue;
+        if (isset($arbol[$k]) && $arbol[$k] < 2 && $k !== 24 * $n + 25) { $talar[] = [$x + $i, $y + $j]; continue; }
+        json_out(['error' => 'Ahí hay un obstáculo que no se puede talar'], 400);
+    }
+    foreach (q('SELECT x,y FROM casas WHERE isla=? AND alumno_id<>?', [$isla, $aid])->fetchAll() as $h)
+        if (abs($h['x'] - $x) <= 2 && abs($h['y'] - $y) <= 2) json_out(['error' => 'Muy cerca de otra casa: deja una casilla libre entre las dos'], 400);
+    foreach (array_merge($m['npcs'], [['x' => $m['inicio'][0], 'y' => $m['inicio'][1]]]) as $p)
+        if ($p['x'] >= $x - 1 && $p['x'] <= $x + 2 && $p['y'] >= $y - 1 && $p['y'] <= $y + 2) json_out(['error' => 'Muy cerca de un personaje o de la salida'], 400);
+    $libres = 0;   // alrededor tiene que quedar sitio para la puerta y para el personaje del dueño
+    foreach ([[-1, -1], [0, -1], [1, -1], [2, -1], [-1, 0], [2, 0], [-1, 1], [2, 1], [-1, 2], [0, 2], [1, 2], [2, 2]] as [$i, $j]) {
+        $k = ($y + $j) * $n + $x + $i;
+        if ($m['b'][$k] === '0' && !in_array(hexdec($m['t'][$k]), [6, 7], true)) $libres++;
+    }
+    if ($libres < 3) json_out(['error' => 'No queda espacio libre alrededor de la casa'], 400);
+    try {
+        db()->beginTransaction();
+        if (!$mia && !q('UPDATE alumnos SET puntos=puntos-? WHERE id=? AND puntos>=?', [COSTO_CASA, $aid, COSTO_CASA])->rowCount()) throw new RuntimeException('Te faltan monedas: la casa cuesta ' . COSTO_CASA . ' 🪙');
+        foreach ($talar as [$tx, $ty]) q('INSERT IGNORE INTO talados (isla,x,y) VALUES (?,?,?)', [$isla, $tx, $ty]);
+        q('REPLACE INTO casas (alumno_id,isla,x,y) VALUES (?,?,?,?)', [$aid, $isla, $x, $y]);
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        json_out(['error' => $e instanceof RuntimeException ? $e->getMessage() : 'No se pudo construir, intenta otra vez'], 400);
+    }
+    $out(['ok' => true]);
+}
+
+// Entrar a una casa de esta isla (la propia o de visita): el mundo pasa a ser el cuarto.
+case 'casa_entrar': {
+    if ((int)$al['en_casa']) json_out(['error' => 'Ya estás dentro'], 400);
+    $d = (int)($in['dueno'] ?? 0);
+    if (!q('SELECT 1 FROM casas WHERE alumno_id=? AND isla=?', [$d, $GLOBALS['isla']])->fetch()) json_out(['error' => 'Esa casa no está aquí'], 404);
+    if ($d !== $aid && !q('SELECT 1 FROM casa_acceso WHERE alumno_id=? AND dueno_id=?', [$aid, $d])->fetch()) json_out(['error' => 'Para entrar, responde primero la pregunta de su dueño'], 403);
+    q('UPDATE alumnos SET en_casa=?, pos_x=6, pos_y=9 WHERE id=?', [$d, $aid]);
+    json_out(['ok' => true]);
+}
+
+// Salir de la casa: apareces frente a su puerta.
+case 'casa_salir': {
+    $d = (int)$al['en_casa'];
+    if (!$d) json_out(['ok' => true]);
+    $h = q('SELECT isla,x,y FROM casas WHERE alumno_id=?', [$d])->fetch();
+    $p = casa_anillo(mundo((int)$h['isla']), (int)$h['x'], (int)$h['y'])[0] ?? [25, 27];
+    q('UPDATE alumnos SET en_casa=0, pos_x=?, pos_y=? WHERE id=?', [$p[0], $p[1], $aid]);
+    json_out(['ok' => true]);
+}
+
+// Poner (b>0) o quitar (b=0) una pieza en tu casa (cuarto de 10x10: x,y de 1 a 10). Poner sobre otra pieza la reemplaza y devuelve su costo.
+case 'casa_poner': {
+    if ((int)$al['en_casa'] !== $aid) json_out(['error' => 'Solo puedes decorar tu casa, estando dentro'], 400);
+    $x = (int)($in['x'] ?? -1); $y = (int)($in['y'] ?? -1); $b = (int)($in['b'] ?? 0);
+    $bl = require __DIR__ . '/casa_bloques.php';
+    if ($x < 1 || $y < 1 || $x > 10 || $y > 10 || ($b && !isset($bl[$b]))) json_out(['error' => 'Casilla inválida'], 400);
+    if ($x >= 5 && $x <= 7 && $y >= 9) json_out(['error' => 'Deja libre el paso hasta la puerta'], 400);
+    try {
+        db()->beginTransaction();
+        $viejo = (int)q('SELECT b FROM casa_obj WHERE alumno_id=? AND x=? AND y=? FOR UPDATE', [$aid, $x, $y])->fetchColumn();
+        if ($viejo === $b) { db()->rollBack(); $out(['ok' => true]); }
+        $dif = ($b ? $bl[$b][1] : 0) - ($viejo ? $bl[$viejo][1] : 0);   // >0 paga, <0 devuelve
+        if ($dif && !q('UPDATE alumnos SET puntos=puntos-? WHERE id=? AND puntos>=?', [$dif, $aid, max($dif, 0)])->rowCount()) throw new RuntimeException('Te faltan monedas');
+        if ($b) q('REPLACE INTO casa_obj (alumno_id,x,y,b) VALUES (?,?,?,?)', [$aid, $x, $y, $b]);
+        else q('DELETE FROM casa_obj WHERE alumno_id=? AND x=? AND y=?', [$aid, $x, $y]);
+        db()->commit();
+    } catch (Throwable $e) {
+        if (db()->inTransaction()) db()->rollBack();
+        json_out(['error' => $e instanceof RuntimeException ? $e->getMessage() : 'No se pudo, intenta otra vez'], 400);
+    }
+    $out(['ok' => true]);
 }
 
 case 'tienda': {

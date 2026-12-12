@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS alumnos (
   inf_hasta DATETIME NULL,
   vidas_desde DATETIME NULL,
   estrellas_extra SMALLINT NOT NULL DEFAULT 0, -- estrellas halladas en tesoros (las de nivel se calculan)
+  en_casa INT NOT NULL DEFAULT 0, -- 0 = en el mapa; si no, id del alumno cuya casa está visitando por dentro
   creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (grupo_id) REFERENCES grupos(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -154,7 +155,7 @@ CREATE TABLE IF NOT EXISTS problema_alumno (
 
 CREATE TABLE IF NOT EXISTS npc_alumno (
   alumno_id INT NOT NULL,
-  npc SMALLINT NOT NULL,
+  npc INT NOT NULL, -- ids de la isla (<200) o 100000 + alumno (dueño de una casa)
   ayudas INT NOT NULL DEFAULT 0,
   libre_desde DATETIME NOT NULL,
   PRIMARY KEY (alumno_id, npc),
@@ -167,4 +168,40 @@ CREATE TABLE IF NOT EXISTS tesoro_alumno (
   creado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (alumno_id, tesoro),
   FOREIGN KEY (alumno_id) REFERENCES alumnos(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Casa de cada alumno en el mapa (ocupa 2x2 casillas desde x,y) y lo que decoró por dentro (cuarto de 10x10: x,y de 1 a 10).
+CREATE TABLE IF NOT EXISTS casas (
+  alumno_id INT NOT NULL PRIMARY KEY,
+  isla TINYINT NOT NULL,
+  x TINYINT NOT NULL,
+  y TINYINT NOT NULL,
+  FOREIGN KEY (alumno_id) REFERENCES alumnos(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Quién ya acertó la pregunta del dueño y puede entrar a su casa (dueno_id = alumno dueño de la casa).
+CREATE TABLE IF NOT EXISTS casa_acceso (
+  alumno_id INT NOT NULL,
+  dueno_id INT NOT NULL,
+  PRIMARY KEY (alumno_id, dueno_id),
+  FOREIGN KEY (alumno_id) REFERENCES alumnos(id) ON DELETE CASCADE,
+  FOREIGN KEY (dueno_id) REFERENCES alumnos(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS casa_obj (
+  alumno_id INT NOT NULL,
+  x TINYINT NOT NULL,
+  y TINYINT NOT NULL,
+  b TINYINT NOT NULL,
+  PRIMARY KEY (alumno_id, x, y),
+  FOREIGN KEY (alumno_id) REFERENCES alumnos(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- El mapa es global: lo que se tala lo ven todos los alumnos (de cualquier grupo) en su siguiente carga.
+-- Árboles y rocas talados (ya no salen en el mundo de esa isla).
+CREATE TABLE IF NOT EXISTS talados (
+  isla TINYINT NOT NULL,
+  x TINYINT NOT NULL,
+  y TINYINT NOT NULL,
+  PRIMARY KEY (isla, x, y)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

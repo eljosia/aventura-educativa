@@ -145,15 +145,47 @@ function mundo(?int $isla = null): array {
     static $c = [];
     $isla ??= (int)($GLOBALS['isla'] ?? 1);
     if (!isset($c[$isla])) {
+        if ($isla >= 1000) return $c[$isla] = mundo_casa($isla - 1000);   // dentro de la casa de un alumno
         $d = q('SELECT datos FROM mundo WHERE id=?', [$isla])->fetchColumn();
         if (!$d) throw new RuntimeException('Falta el mundo: ejecuta php install.php o php migrar.php');
-        $c[$isla] = json_decode($d, true);
+        $d = json_decode($d, true);
+        $talado = [];   // árboles y rocas que algún alumno ya taló
+        foreach (q('SELECT x,y FROM talados WHERE isla=?', [$isla])->fetchAll() as $t) { $talado[$t['y'] * $d['n'] + $t['x']] = 1; $d['b'][$t['y'] * $d['n'] + $t['x']] = '0'; }
+        if ($talado) $d['altos'] = array_values(array_filter($d['altos'], fn($a) => !isset($talado[$a[1] * $d['n'] + $a[0]])));
+        foreach (q('SELECT x,y FROM casas WHERE isla=?', [$isla])->fetchAll() as $h) {   // las casas de los alumnos: edificios de 2x2 casillas que bloquean el paso
+            foreach ([[0, 0], [1, 0], [0, 1], [1, 1]] as [$i, $j]) $d['b'][($h['y'] + $j) * $d['n'] + $h['x'] + $i] = '1';
+            $d['altos'][] = [(int)$h['x'], (int)$h['y'] + 1, 'assets/casa/casa.svg', 2.4];
+        }
+        $c[$isla] = $d;
     }
     return $c[$isla];
 }
 
+const COSTO_CASA = 50;   // monedas que cuesta construir la casa (mover la casa es gratis)
+const NIVEL_CASA = 10;   // nivel mínimo para construir la casa
+
+// Interior de la casa de un alumno: cuarto de 12x12 casillas con pared alrededor (t 'f' = pared, 'e' = piso); la puerta de salida es la casilla 6,11. Se decora con la tabla casa_obj.
+function mundo_casa(int $dueno): array {
+    $n = 12; $t = $b = '';
+    for ($y = 0; $y < $n; $y++) for ($x = 0; $x < $n; $x++) { $pared = $x === 0 || $y === 0 || $x === $n - 1 || $y === $n - 1; $t .= $pared ? 'f' : 'e'; $b .= $pared ? '1' : '0'; }
+    return ['isla' => 1000 + $dueno, 'n' => $n, 'inicio' => [6, 9], 't' => $t, 'b' => $b, 'bio' => str_repeat('h', $n * $n),
+            'altos' => [[6, 11, 'assets/casa/puerta_casa.svg', 1.3]], 'deco' => [], 'npcs' => [], 'tesoros' => []];
+}
+
+// Casillas libres alrededor de la casa (2x2 en x,y), en orden de preferencia: [0] es donde apareces al salir y [1] donde se para el personaje del dueño.
+function casa_anillo(array $m, int $x, int $y): array {
+    $n = $m['n']; $r = [];
+    foreach ([[0, 2], [1, 2], [-1, 1], [2, 1], [-1, 0], [2, 0], [0, -1], [1, -1], [-1, 2], [2, 2], [-1, -1], [2, -1]] as [$i, $j]) {
+        $cx = $x + $i; $cy = $y + $j;
+        if ($cx < 0 || $cy < 0 || $cx >= $n || $cy >= $n) continue;
+        $k = $cy * $n + $cx;
+        if ($m['b'][$k] === '0' && !in_array(hexdec($m['t'][$k]), [6, 7], true)) $r[] = [$cx, $cy];
+    }
+    return $r;
+}
+
 function npc_por_id(int $id): ?array {
-    foreach (mundo()['npcs'] as $n) if ($n['id'] === $id) return $n;
+    foreach (array_merge(mundo()['npcs'], $id >= 100000 ? npcs_casa() : []) as $n) if ($n['id'] === $id) return $n;
     return null;
 }
 
@@ -245,4 +277,27 @@ function cargar_lecturas_demo(int $mid): void {
         }, $d['preguntas']);
         guardar_lectura(null, $mid, $d);
     }
+}
+
+// Dueños de casas: el personaje del alumno se para junto a su casa (en el mapa) y pregunta del catálogo a quien pasa. Se le habla desde lejos; para ver la decoración se entra a la casa.
+// $GLOBALS['aid'] / ['grupo'] = alumno y grupo de quien mira: solo ve los nombres de sus compañeros (los demás son "Explorador") y no ve su propio personaje (ya es su jugador).
+function npcs_casa(): array {
+    static $c = [];
+    $isla = (int)($GLOBALS['isla'] ?? 1);
+    if ($isla >= 1000) return [];
+    if (isset($c[$isla])) return $c[$isla];
+    $m = mundo($isla); $out = [];
+    $filas = q('SELECT c.x,c.y,c.alumno_id a,al.avatar,al.marco,al.nombre,al.grupo_id FROM casas c JOIN alumnos al ON al.id=c.alumno_id WHERE c.isla=? ORDER BY c.alumno_id', [$isla])->fetchAll();
+    $equipo = [];   // accesorios puestos de cada dueño (alumno => tipo => [clave]), para dibujarlo igual que en la tienda
+    if ($filas) foreach (q('SELECT e.alumno_id, e.tipo, a.clave FROM equipado e JOIN articulos a ON a.id=e.articulo_id WHERE e.alumno_id IN (' . implode(',', array_map(fn($f) => (int)$f['a'], $filas)) . ')')->fetchAll() as $e)
+        $equipo[$e['alumno_id']][$e['tipo']] = ['clave' => $e['clave']];
+    foreach ($filas as $f) {
+        $anillo = casa_anillo($m, (int)$f['x'], (int)$f['y']);
+        if (count($anillo) < 2 || $f['avatar'] === '' || (int)$f['a'] === (int)($GLOBALS['aid'] ?? 0)) continue;
+        [$x, $y] = $anillo[1];
+        $out[] = ['id' => 100000 + (int)$f['a'], 'x' => $x, 'y' => $y, 'nombre' => (int)$f['grupo_id'] === (int)($GLOBALS['grupo'] ?? 0) ? $f['nombre'] : 'Explorador',
+                  'rol' => 'Dueño de la casa', 'tipo' => 'casa', 'bioma' => 'casa', 'sprite' => $f['avatar'], 'marco' => $f['marco'], 'equipo' => (object)($equipo[$f['a']] ?? []), 'hue' => 0, 'nivel' => 1, 'voz' => '', 'dueno' => (int)$f['a'],
+                  'pide' => '¡Bienvenido! Respóndeme esta pregunta: si aciertas, te dejo pasar a mi casa y ganas unas monedas.'];
+    }
+    return $c[$isla] = $out;
 }

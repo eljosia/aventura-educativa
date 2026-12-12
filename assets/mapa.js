@@ -153,7 +153,7 @@ let N = 50, fondo = null, dpr = 1, z = 1, VW = 0, VH = 0;
 const cv = $('#cv'), cx = cv.getContext('2d');
 const cam = { x: 0, y: 0 };
 const yo = { px: 0, py: 0, ruta: [], izq: false, anda: false, t: 0, llegar: null, pasos: 0, fiesta: 0, bioma: '', cava: null };
-const NOMBRE_BIOMA = { b: '🌲 Bosque Encantado', d: '🏜️ Desierto Dorado', v: '🌋 Volcán Ceniza', c: '🏰 Reino de las Nubes', p: '⛲ Plaza del Pueblo', n: 'Montañas Heladas', s: 'Selva Esmeralda', y: 'Playa Coral', k: 'Cueva de Cristal' };
+const NOMBRE_BIOMA = { b: '🌲 Bosque Encantado', d: '🏜️ Desierto Dorado', v: '🌋 Volcán Ceniza', c: '🏰 Reino de las Nubes', p: '⛲ Plaza del Pueblo', n: 'Montañas Heladas', s: 'Selva Esmeralda', y: 'Playa Coral', k: 'Cueva de Cristal', h: '🏠 Casa' };
 
 function ajustar() {
   dpr = Math.min(devicePixelRatio || 1, 2.5);
@@ -176,11 +176,12 @@ function pintarFondo() {
     const t = tipoEn(x, y), v = hash(x, y), px = x * T, py = y * T;
     g.fillStyle = [hsl(104, 48, 62, v), hsl(40, 72, 75, v), hsl(8, 22, 33, v), hsl(245, 55, 86, v), hsl(36, 28, 80, v), hsl(32, 45, 62, v),
                    hsl(205, 75, 58, v), hsl(14, 92, 52, v), '', hsl(28, 45, 36, v),
-                   hsl(200, 38, 95, v), hsl(138, 48, 36, v), hsl(48, 75, 84, v), hsl(266, 32, 30, v)][t];
+                   hsl(200, 38, 95, v), hsl(138, 48, 36, v), hsl(48, 75, 84, v), hsl(266, 32, 30, v), hsl(30, 52, 60, v), hsl(22, 38, 26, v)][t];   // 14 piso y 15 pared del interior de las casas
     g.fillRect(px, py, T, T);
     if (t === 4) { g.strokeStyle = 'rgba(120,90,60,.18)'; g.lineWidth = 2; g.strokeRect(px + 1, py + 1, T - 2, T - 2); }
     else if (t === 5) { g.fillStyle = 'rgba(90,60,30,.18)'; g.fillRect(px + v * 30 + 4, py + hash(y, x) * 30 + 4, 4, 3); }
-    else if (t >= 10) { g.fillStyle = ['rgba(120,170,210,.25)', 'rgba(0,60,20,.22)', 'rgba(150,110,50,.18)', 'rgba(210,170,255,.28)'][t - 10]; g.fillRect(px + v * 30 + 4, py + hash(y, x) * 30 + 4, 5, 3); }
+    else if (t === 14) { g.fillStyle = 'rgba(90,50,20,.22)'; g.fillRect(px, py + T - 3, T, 3); g.fillRect(px + (x % 2 ? 12 : 30), py, 2, T); }
+    else if (t >= 10 && t <= 13) { g.fillStyle = ['rgba(120,170,210,.25)', 'rgba(0,60,20,.22)', 'rgba(150,110,50,.18)', 'rgba(210,170,255,.28)'][t - 10]; g.fillRect(px + v * 30 + 4, py + hash(y, x) * 30 + 4, 5, 3); }
     else if (t === 9) { g.fillStyle = 'rgba(0,0,0,.28)'; for (let i = 1; i < 4; i++) g.fillRect(px, py + i * 12 - 1, T, 2); }
     else if (t === 6 || t === 7) {   // orillas claras donde el agua o la lava tocan tierra
       g.fillStyle = t === 6 ? 'rgba(255,255,255,.35)' : 'rgba(255,230,120,.5)';
@@ -258,13 +259,18 @@ function irA(tx, ty, llegar = null) {
   if (!r.length && llegar) { yo.llegar = null; llegar(); }
   return true;
 }
+const ALCANCE_CASA = 3.2;   // casillas desde las que se habla con el dueño de una casa o se entra a ella
 function irAPersonaje(n) {
   const [sx, sy] = casillaDe();
-  if (Math.hypot(n.x - sx, n.y - sy) < 1.6) { yo.ruta = []; yo.izq = n.x < sx; return hablar(n); }
+  const alcance = n.tipo === 'casa' ? ALCANCE_CASA : 1.6;   // al dueño de una casa se le habla de lejitos, sin entrar a su casa
+  if (Math.hypot(n.x - sx, n.y - sy) < alcance) { yo.ruta = []; yo.izq = n.x < sx; return hablar(n); }
   let mejor = null;
-  for (const [dx, dy] of DIRS) {
-    const r = buscarRuta(sx, sy, n.x + dx, n.y + dy);
-    if (r && (!mejor || r.length < mejor.length)) mejor = r;
+  const r0 = Math.ceil(alcance);
+  for (let dy = -r0; dy <= r0; dy++) for (let dx = -r0; dx <= r0; dx++) {
+    if ((dx || dy) && Math.hypot(dx, dy) < alcance - .01) {   // cualquier casilla alcanzable dentro del alcance; la más cercana a ti
+      const r = buscarRuta(sx, sy, n.x + dx, n.y + dy);
+      if (r && (!mejor || r.length < mejor.length)) mejor = r;
+    }
   }
   if (!mejor) return toast('No puedo llegar hasta allá 🌊');
   yo.ruta = mejor;
@@ -284,7 +290,17 @@ async function explorar(tx, ty) {
   if (nuevas.length) toast('🕳️ ¡Una grieta en el suelo! Tócala para escarbar');
 }
 const DURACION_CAVA = 2.4;   // segundos de animación
-function irAGrieta(g) { yo.ruta = []; irA(g.x, g.y, () => { yo.cava = { g, t: 0 }; }); }
+function irAGrieta(g) {
+  yo.ruta = [];
+  const llegar = () => { yo.cava = { g, t: 0 }; };
+  if (libre(g.x, g.y)) return irA(g.x, g.y, llegar);
+  const [sx, sy] = casillaDe();   // alguien construyó encima: se escarba desde una casilla de al lado (el servidor acepta hasta 1.6 casillas)
+  let mejor = null;
+  for (const [dx, dy] of DIRS) { const r = buscarRuta(sx, sy, g.x + dx, g.y + dy); if (r && (!mejor || r.length < mejor.length)) mejor = r; }
+  if (!mejor) return toast('No puedo llegar hasta allá 🌊');
+  yo.ruta = mejor; yo.llegar = llegar;
+  if (!mejor.length) { yo.llegar = null; llegar(); }
+}
 async function terminarCava() {
   const g = yo.cava.g;
   const [tx, ty] = casillaDe(), d = await api('escarbar', { x: tx, y: ty });   // se manda dónde está parado, no dónde está la grieta
@@ -374,6 +390,16 @@ function dibujar(ms) {
   cx.imageSmoothingEnabled = true;
 
   const mx = T * 3, vis = (x, y) => x > cam.x - mx && x < cam.x + VW + mx && y > cam.y - mx && y < cam.y + VH + mx;
+  for (const c of CASA?.cel.values() || []) if (vis((c.x + .5) * T, (c.y + .5) * T)) cx.drawImage(bloqueImg(c.b), c.x * T, c.y * T, T, T);
+  const mira = obra && (obra.modo === 'lugar' ? obra.lugar || cursor : cursor);
+  if (mira) {   // casilla señalada y cómo quedaría lo que vas a poner
+    cx.strokeStyle = '#fff'; cx.lineWidth = 3;
+    if (obra.modo === 'lugar') cx.strokeRect(mira[0] * T + 2, mira[1] * T + 2, 2 * T - 4, 2 * T - 4);
+    else {
+      if (obra.modo === 'decor' && obra.sel > 0) { cx.globalAlpha = .55; cx.drawImage(bloqueImg(obra.sel), mira[0] * T, mira[1] * T, T, T); cx.globalAlpha = 1; }
+      cx.strokeRect(mira[0] * T + 2, mira[1] * T + 2, T - 4, T - 4);
+    }
+  }
   const lista = [];
   for (const a of M.altos) {
     const x = (a[0] + (a[3] >= 2 ? 1 : .5)) * T, y = (a[1] + .95) * T;
@@ -406,6 +432,19 @@ function dibujar(ms) {
     } else if (o.t === 1) dibujarNpc(o.n, ms);
     else if (o.t === 3) dibujarMascota();
     else dibujarJugador(ms);
+  }
+  if (obra?.modo === 'lugar' && (obra.lugar || cursor)) {   // la casa que vas a colocar, encima de todo
+    const [hx, hy] = obra.lugar || cursor, tam = 2.4 * T, l = tam * 1.3;
+    cx.globalAlpha = .7; cx.drawImage(emoji('assets/casa/casa.svg', tam), (hx + 1) * T - l / 2, (hy + 1.95) * T - tam * .5 - l / 2, l, l); cx.globalAlpha = 1;
+  }
+  if (CASA && !CASA.dentro) for (const h of CASA.casas) {   // cartel con el nombre al acercarte
+    const x = (h.x + 1) * T, y = (h.y + 2) * T + 10;
+    if (Math.hypot(yo.px - x, yo.py - y) > T * 4.5) continue;
+    const t = h.mia ? '🏠 Mi casa' : '🏠 ' + h.nombre;
+    cx.font = 'bold 12px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    const tw = cx.measureText(t).width + 14;
+    cx.fillStyle = 'rgba(0,0,0,.55)'; cx.beginPath(); cx.roundRect(x - tw / 2, y - 9, tw, 18, 9); cx.fill();
+    cx.fillStyle = h.mia ? '#ffe27a' : '#fff'; cx.fillText(t, x, y + 1);
   }
   if (yo.cava) dibujarPala(ms);
 }
@@ -450,11 +489,17 @@ function dibujarNpc(n, ms) {
   const hay = E.npcs[n.id];
   const im = sprite(n.sprite, hay ? 'think' : 'idle', n.hue);
   if (!im) return;
-  const w = 54, h = 72, bob = hay ? Math.sin(ms / 300 + n.id) * 1.5 : 0;
-  sombra(x, y, 20);
+  const casa = n.tipo === 'casa', w = casa ? 64 : 54, h = casa ? 85 : 72, bob = hay ? Math.sin(ms / 300 + n.id) * 1.5 : 0;   // el dueño de una casa se dibuja del tamaño del jugador, con lo que lleva puesto
+  sombra(x, y, casa ? 22 : 20);
+  const mi = casa && n.equipo?.mascota && accImg('mascota', n.equipo.mascota.clave);
+  if (mi && listo(mi)) { cx.save(); cx.translate(x - 36, y - 2 + Math.sin(ms / 400 + n.id) * 1.5); cx.drawImage(mi, -17, -27, 34, 34); cx.restore(); }
   cx.save(); cx.translate(x, y + bob);
   if (yo.px < x - T * .3) cx.scale(-1, 1);   // mira hacia el jugador
+  if (casa) ponerAcc(cx, n.equipo, DETRAS, n.sprite);
+  if (casa && n.marco) { cx.shadowColor = AURA[n.marco] || '#fff'; cx.shadowBlur = 14; }
   cx.drawImage(im, -w / 2, -h, w, h);
+  cx.shadowBlur = 0;
+  if (casa) ponerAcc(cx, n.equipo, DELANTE, n.sprite);
   cx.restore();
   if (hay) {   // globo "!" cuando necesita ayuda
     const by = y - h - 12 + Math.sin(ms / 220 + n.id) * 3;
@@ -583,10 +628,14 @@ cv.addEventListener('click', e => {
     const nx = (n.x + .5) * T, ny = (n.y + .5) * T + T * .3;
     if (Math.abs(wx - nx) < T * .6 && wy > ny - 90 && wy < ny + 14) return irAPersonaje(n);
   }
+  if (CASA?.dentro && Math.floor(wx / T) === PUERTA[0] && Math.floor(wy / T) === PUERTA[1]) return salirCasa();
+  if (obra) return construir(Math.floor(wx / T), Math.floor(wy / T));
+  for (const h of CASA?.casas || []) if (wx > h.x * T && wx < (h.x + 2) * T && wy > (h.y - .6) * T && wy < (h.y + 2) * T) return h.acceso ? irACasa(h) : hablarConDueno(h);
   let tx = clamp(Math.floor(wx / T), 0, N - 1), ty = clamp(Math.floor(wy / T), 0, N - 1);
   if (!libre(tx, ty)) { const c = cercana(tx, ty); if (!c) return; [tx, ty] = c; }
   irA(tx, ty);
 });
+cv.addEventListener('pointermove', e => { if (obra) cursor = [Math.floor((cam.x + e.clientX / z) / T), Math.floor((cam.y + e.clientY / z) / T)]; });
 addEventListener('keydown', e => {
   const d = { ArrowUp: [0, -1], w: [0, -1], ArrowDown: [0, 1], s: [0, 1], ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0] }[e.key];
   if (!d || hojaAbierta() || yo.cava) return;
@@ -672,8 +721,10 @@ function cierre(r) {
   $('#msg').insertAdjacentHTML('beforebegin', `<div class="dato ${r.ok ? '' : 'aviso'}"><b>${r.ok ? '¡Muy bien! Me ayudaste muchísimo 🎉' : 'Esta era difícil. ¡Gracias por intentarlo!'}</b>
     ${r.puntos ? `<br>+${r.puntos} 🪙` : ''}${r.tope ? '<br><small>Hoy ya ganaste muchos puntos con cuentas. ¡Prueba con otros personajes!</small>' : ''}
     <br><i>${esc(r.explicacion)}</i>${!r.ok && !r.yo.inf ? '<br>💔 Perdiste una vida.' : ''}${sinV ? '<br>😴 <b>¡Te quedaste sin vidas!</b> Lee una historia con atención para recuperarlas: habla con Clara en la plaza o con un lector.' : ''}${r.objetivo ? '<br>🧭 <b>¡Mira la brújula!</b> Te señala dónde hay un tesoro escondido.' : ''}</div>
+    ${r.casa ? '<div class="dato">🏠 <b>¡Ya puedes entrar a su casa!</b> Toca la casa para pasar.</div>' : ''}
     ${r.viaje ? '<button class="btn grande" id="zarpar">⛵ ¡Zarpar gratis!</button>' : ''}<button class="btn grande ${r.viaje ? 'sec' : ''}" data-cerrar>Seguir explorando</button>`);
   if (r.viaje) $('#zarpar').onclick = zarpar;
+  if (r.casa) cargarCasa();   // ahora esa casa deja entrar
   $('#msg').remove();
 }
 
@@ -892,6 +943,133 @@ $('#b-tienda').onclick = async () => {
   pintar();
 };
 
+// ---------- Mi casa ----------
+// Cada alumno puede construir UNA casa en el mapa (2x2 casillas, 50 🪙) donde quiera. Al tocarla se entra a su cuarto, que decora con bloques y muebles;
+// los demás pueden entrar de visita (solo mirar). Entrar y salir recarga la página: el servidor cambia el mundo (isla 1000 + dueño).
+let CASA = null;   // { dentro, bloques, cel: Map('x,y' -> {x,y,b}), casas: [{dueno,x,y,nombre,mia}], mio, costo, tengo }
+let obra = null;   // { modo: 'decor' | 'tala' | 'lugar', sel (decor: 0 = quitar), lugar: [x,y], espera }; null = caminando
+let cursor = null; // casilla bajo el mouse
+const PUERTA = [6, 11];   // puerta de salida del cuarto
+const bloqueImg = b => img(`assets/casa/${b}.svg`);
+const solido = c => c.b !== 9 && c.b !== 12;   // la flor y la alfombra se pisan
+const quitarAlto = (x, y) => { if (M.altos.some(a => a[0] === x && a[1] === y)) { M.altos = M.altos.filter(a => !(a[0] === x && a[1] === y)); M.b[y * N + x] = '0'; } };
+function pintarBotonCasa() { $('#b-casa span:last-child').textContent = CASA.dentro ? (CASA.mio ? 'Decorar' : 'Salir') : 'Casa'; }
+async function cargarCasa() {
+  const d = await api('casa');
+  if (d.error) return;
+  for (const c of CASA?.cel.values() || []) M.b[c.y * N + c.x] = '0';
+  for (const n of M.npcs) if (n.tipo === 'casa') M.b[n.y * N + n.x] = '0';
+  const cel = new Map((d.celdas || []).map(c => [c.x + ',' + c.y, { x: +c.x, y: +c.y, b: +c.b }]));
+  CASA = { ...d, cel, casas: d.casas || [] };
+  for (const c of cel.values()) M.b[c.y * N + c.x] = solido(c) ? '1' : '0';
+  if (!d.dentro) {
+    for (const [x, y] of d.talados) quitarAlto(x, y);   // talado por otro alumno desde que se cargó el mapa
+    for (const h of d.casas) if (!M.altos.some(a => a[0] === h.x && a[1] === h.y + 1 && a[2].includes('casa.svg'))) {   // casa nueva de un compañero
+      M.altos.push([h.x, h.y + 1, 'assets/casa/casa.svg', 2.4]);
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) M.b[(h.y + j) * N + h.x + i] = '1';
+      img('assets/casa/casa.svg');
+    }
+    M.npcs = M.npcs.filter(n => n.tipo !== 'casa').concat(d.npcs);   // el dueño de cada casa, como personaje
+    for (const n of d.npcs) { M.b[n.y * N + n.x] = '1'; for (const p of ['idle', 'think']) img(poseSrc(n.sprite, p)); }
+  }
+  for (const b in d.bloques) bloqueImg(b);
+  pintarBotonCasa();
+}
+function pintarObra() {
+  const o = obra, btn = (b, ic, txt, c = '') => `<button class="ob ${c}" data-b="${b}"><span>${ic}</span><small>${txt}</small></button>`;
+  $('#obra').innerHTML = o.modo === 'decor'
+    ? Object.entries(CASA.bloques).map(([k, [n, c]]) => `<button class="ob ${o.sel == k ? 'on' : ''}" data-b="${k}" title="${esc(n)}"><img src="assets/casa/${k}.svg" alt="${esc(n)}"><small>🪙${c}</small></button>`).join('')
+      + btn(0, '⛏️', 'Quitar', o.sel === 0 ? 'on' : '') + btn('puerta', '🚪', 'Salir') + btn('fin', '✔', 'Listo', 'fin')
+    : o.modo === 'tala' ? btn('tala', '🪓', 'Talar', 'on') + btn('lugar', '🏠', 'Casa') + btn('fin', '✔', 'Listo', 'fin')
+    : btn('tala', '🪓', 'Talar') + `<button class="ob ${o.lugar ? 'fin' : ''}" data-b="ok" ${o.lugar ? '' : 'disabled'}><span>🏠</span><small>${CASA.tengo ? 'Mover' : '🪙' + CASA.costo}</small></button>` + btn('fin', '✕', 'Cancelar');
+}
+function empezarObra(modo) {
+  obra = { modo, sel: 3, lugar: null, espera: false }; $('#obra').hidden = false; pintarObra();
+  toast(modo === 'decor' ? '🛋️ Toca el cuarto para poner cosas' : modo === 'tala' ? '🪓 Toca un árbol o roca para talarlo' : '🏠 Toca el mapa donde quieres tu casa (2×2)');
+}
+function salirObra() { obra = null; $('#obra').hidden = true; }
+async function confirmarCasa() {
+  if (obra.espera || !obra.lugar) return;
+  obra.espera = true;
+  const r = await api('casa_construir', { x: obra.lugar[0], y: obra.lugar[1] });
+  obra.espera = false;
+  if (r.error) return toast(r.error);
+  location.reload();
+}
+$('#obra').onclick = e => {
+  const bt = e.target.closest('.ob');
+  if (!bt || bt.disabled || !obra) return;
+  const b = bt.dataset.b;
+  if (b === 'fin') return salirObra();
+  if (b === 'puerta') return salirCasa();
+  if (b === 'ok') return confirmarCasa();
+  if (b === 'tala' || b === 'lugar') { obra.modo = b; obra.lugar = null; toast(b === 'tala' ? '🪓 Toca un árbol o roca para talarlo' : '🏠 Toca el mapa donde quieres tu casa (2×2)'); }
+  else obra.sel = +b;
+  pintarObra();
+};
+async function entrarCasa(h) { const r = await api('casa_entrar', { dueno: h.dueno }); if (r.error) return toast(r.error); location.reload(); }
+async function salirCasa() { await api('casa_salir', {}); location.reload(); }
+// Sin acceso aún: la puerta se abre contestando la pregunta del dueño (su personaje, frente a la casa).
+function hablarConDueno(h) {
+  const n = M.npcs.find(n => n.tipo === 'casa' && n.dueno === h.dueno);
+  if (!n) return toast('🔒 Todavía no hay nadie en la puerta. Vuelve en un rato');
+  toast('🔒 Responde la pregunta de ' + h.nombre + ' para entrar');
+  irAPersonaje(n);
+}
+// Caminar hasta estar a menos de ALCANCE_CASA del centro de la casa y entrar.
+function irACasa(h) {
+  const [sx, sy] = casillaDe(), cerca = (x, y) => Math.hypot(x + .5 - (h.x + 1), y + .5 - (h.y + 1)) < ALCANCE_CASA;
+  if (cerca(sx, sy)) { yo.ruta = []; return entrarCasa(h); }
+  let mejor = null;
+  for (let y = h.y - 3; y <= h.y + 4; y++) for (let x = h.x - 3; x <= h.x + 4; x++) {
+    if (!cerca(x, y)) continue;
+    const r = buscarRuta(sx, sy, x, y);
+    if (r && (!mejor || r.length < mejor.length)) mejor = r;
+  }
+  if (!mejor) return toast('No puedo llegar hasta allá 🌊');
+  yo.ruta = mejor; yo.llegar = () => entrarCasa(h);
+}
+$('#b-casa').onclick = () => {
+  if (!CASA) return toast('Cargando…');
+  if (obra) return salirObra();
+  if (hojaAbierta()) cerrar();
+  if (CASA.dentro) return CASA.mio ? empezarObra('decor') : salirCasa();
+  const mi = CASA.casas.find(c => c.mia);
+  if (!mi && YO.nivel < CASA.nivel) return toast(`🔒 La casa se desbloquea en el nivel ${CASA.nivel} (vas en el ${YO.nivel})`);
+  if (!mi) return empezarObra('lugar');
+  abrir(`<h2>🏠 Tu casa</h2><button class="btn grande" id="c-ir">🏠 Entrar</button><button class="btn grande sec" id="c-mover">📦 Mover la casa (gratis)</button><button class="btn grande sec" id="c-tala">🪓 Talar para despejar terreno</button><button class="btn grande sec" data-cerrar>Cerrar</button>`);
+  $('#c-ir').onclick = () => { cerrar(); irACasa(mi); };
+  $('#c-mover').onclick = () => { cerrar(); empezarObra('lugar'); };
+  $('#c-tala').onclick = () => { cerrar(); empezarObra('tala'); };
+};
+async function construir(x, y) {
+  if (x < 0 || y < 0 || x >= N || y >= N || obra.espera) return;
+  if (obra.modo === 'lugar') { obra.lugar = [x, y]; return pintarObra(); }
+  if (obra.modo === 'tala') {   // árboles y rocas sueltos (no edificios, casas ni la fuente); desaparecen para todos
+    const a = M.altos.find(a => a[0] === x && a[1] === y);
+    if (!a || a[3] >= 2 || (x === 25 && y === 24)) return toast('Aquí no hay nada que talar');
+    obra.espera = true;
+    const r = await api('talar', { x, y });
+    obra.espera = false;
+    if (r.error) return toast(r.error);
+    quitarAlto(x, y); confeti(((x + .5) * T - cam.x) * z, ((y + .5) * T - cam.y) * z);
+    return;
+  }
+  if (x < 1 || y < 1 || x > 10 || y > 10) return;   // decorar: solo el piso del cuarto
+  const k = x + ',' + y, c = CASA.cel.get(k), sel = obra.sel;
+  if ((c?.b || 0) === sel) return;
+  if (x >= 5 && x <= 7 && y >= 9) return toast('Deja libre el paso hasta la puerta');
+  const [px, py] = casillaDe();
+  if (sel && px === x && py === y) return toast('Estás parado ahí 😄');
+  obra.espera = true;
+  const r = await api('casa_poner', { x, y, b: sel });
+  obra.espera = false;
+  if (r.error) return toast(r.error);
+  if (sel) { const n = { x, y, b: sel }; CASA.cel.set(k, n); M.b[y * N + x] = solido(n) ? '1' : '0'; }
+  else { CASA.cel.delete(k); M.b[y * N + x] = '0'; }
+  if (obra) pintarObra();
+}
+
 const pintarVoz = () => { $('#b-voz').classList.toggle('off', !vozOn); };
 $('#b-voz').onclick = () => { vozOn = !vozOn; localStorage.setItem('voz', vozOn ? '1' : '0'); if (!vozOn) pararVoz(); pintarVoz(); };
 pintarVoz();
@@ -924,6 +1102,7 @@ async function refrescarEstado() {
   const e = await api('estado');
   if (e.error) return;
   E.npcs = e.npcs; E.objetivo = e.objetivo; E.hallados = e.hallados;
+  if (!obra) cargarCasa();   // lo que construyen los compañeros
   brujula();
 }
 setInterval(() => { if (!hojaAbierta() && !yo.ruta.length) refrescarEstado(); }, 60000);   // los personajes vuelven a pedir ayuda
@@ -934,6 +1113,8 @@ async function iniciar() {
   const [mu, es] = await Promise.all([api('mundo'), api('estado')]);
   if (mu.error || es.error) return abrir(`<p>${esc(mu.error || es.error)}</p>`);
   M = mu.mundo; N = M.n; E = es; E.grietas = [];
+  M.b = M.b.split('');   // casillas editables: los bloques construidos las cierran o abren
+  await cargarCasa();
   explorado = new Uint8Array(N * N);
   cargarExp();
   for (const n of M.npcs) for (const p of ['idle', 'think']) img(poseSrc(n.sprite, p));
