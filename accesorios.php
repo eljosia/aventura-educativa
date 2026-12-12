@@ -21,7 +21,7 @@ return [
     // ---- Mascotas (te siguen) ----
     ['mascota', 'mariquita', 'Mariquita', 30], ['mascota', 'patito', 'Patito', 35], ['mascota', 'pollito', 'Pollito', 40], ['mascota', 'rana', 'Rana', 45], ['mascota', 'tortuga', 'Tortuga', 50],
     ['mascota', 'ardilla', 'Ardilla', 60], ['mascota', 'conejo', 'Conejo', 70], ['mascota', 'perro', 'Perro', 80], ['mascota', 'gato', 'Gato', 80], ['mascota', 'pinguino', 'Pingüino', 85],
-    ['mascota', 'buho', 'Búho', 90], ['mascota', 'zorro', 'Zorro', 100], ['mascota', 'panda', 'Panda', 120], ['mascota', 'unicornio', 'Unicornio', 220], ['mascota', 'dragon', 'Dragón', 250],
+    ['mascota', 'buho', 'Búho', 90], ['mascota', 'zorro', 'Zorro', 100], ['mascota', 'ajolote', 'Ajolote', 100], ['mascota', 'panda', 'Panda', 120], ['mascota', 'unicornio', 'Unicornio', 220], ['mascota', 'dragon', 'Dragón', 250],
     // ---- Estelas (rastro al caminar) ----
     ['estela', 'gotas', 'Gotas', 35], ['estela', 'hojas', 'Hojas', 40], ['estela', 'destellos', 'Destellos', 40], ['estela', 'petalos', 'Pétalos', 50],
     ['estela', 'notas', 'Notas musicales', 50], ['estela', 'nieve', 'Nieve', 60], ['estela', 'corazones', 'Corazones', 70], ['estela', 'fuego', 'Fuego', 90], ['estela', 'arcoiris', 'Arcoíris', 150],

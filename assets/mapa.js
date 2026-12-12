@@ -438,14 +438,11 @@ function dibujar(ms) {
     cx.globalAlpha = .7; cx.drawImage(emoji('assets/casa/casa.svg', tam), (hx + 1) * T - l / 2, (hy + 1.95) * T - tam * .5 - l / 2, l, l); cx.globalAlpha = 1;
   }
   if (CASA && !CASA.dentro) for (const h of CASA.casas) {   // cartel con el nombre al acercarte
-    const x = (h.x + 1) * T, y = (h.y + 2) * T + 10;
-    if (Math.hypot(yo.px - x, yo.py - y) > T * 4.5) continue;
-    const t = h.mia ? '🏠 Mi casa' : '🏠 ' + h.nombre;
-    cx.font = 'bold 12px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    const tw = cx.measureText(t).width + 14;
-    cx.fillStyle = 'rgba(0,0,0,.55)'; cx.beginPath(); cx.roundRect(x - tw / 2, y - 9, tw, 18, 9); cx.fill();
-    cx.fillStyle = h.mia ? '#ffe27a' : '#fff'; cx.fillText(t, x, y + 1);
+    const x = (h.x + 1) * T, y = (h.y - .7) * T;   // sobre el techo, lejos del nombre del personaje que se para frente a la puerta
+    if (Math.hypot(yo.px - x, yo.py - (h.y + 2) * T) > T * 4.5) continue;
+    etiquetas.push([h.mia ? '🏠 Mi casa' : '🏠 ' + h.nombre, x, y, h.mia ? '#ffe27a' : '#fff']);
   }
+  for (const [t, x, y, c] of etiquetas.splice(0)) pildora(t, x, y, c);
   if (yo.cava) dibujarPala(ms);
 }
 
@@ -491,8 +488,9 @@ function dibujarNpc(n, ms) {
   if (!im) return;
   const casa = n.tipo === 'casa', w = casa ? 64 : 54, h = casa ? 85 : 72, bob = hay ? Math.sin(ms / 300 + n.id) * 1.5 : 0;   // el dueño de una casa se dibuja del tamaño del jugador, con lo que lleva puesto
   sombra(x, y, casa ? 22 : 20);
+  // la mascota del dueño se queda del lado contrario a quien se acerca
   const mi = casa && n.equipo?.mascota && accImg('mascota', n.equipo.mascota.clave);
-  if (mi && listo(mi)) { cx.save(); cx.translate(x - 36, y - 2 + Math.sin(ms / 400 + n.id) * 1.5); cx.drawImage(mi, -17, -27, 34, 34); cx.restore(); }
+  if (mi && listo(mi)) { cx.save(); cx.translate(x + (yo.px < x ? 36 : -36), y - 2 + Math.sin(ms / 400 + n.id) * 1.5); cx.drawImage(mi, -17, -27, 34, 34); cx.restore(); }
   cx.save(); cx.translate(x, y + bob);
   if (yo.px < x - T * .3) cx.scale(-1, 1);   // mira hacia el jugador
   if (casa) ponerAcc(cx, n.equipo, DETRAS, n.sprite);
@@ -507,12 +505,15 @@ function dibujarNpc(n, ms) {
     cx.beginPath(); cx.arc(x, by, 12, 0, 7); cx.fill(); cx.stroke();
     cx.fillStyle = '#7a4a00'; cx.font = 'bold 17px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText('!', x, by + 1);
   }
-  if (Math.hypot(yo.px - x, yo.py - y) < T * 3.2) {   // nombre cuando el jugador está cerca
-    cx.font = 'bold 12px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    const tw = cx.measureText(n.nombre).width + 14, ty = y + 12;
-    cx.fillStyle = 'rgba(0,0,0,.55)'; cx.beginPath(); cx.roundRect(x - tw / 2, ty - 9, tw, 18, 9); cx.fill();
-    cx.fillStyle = '#fff'; cx.fillText(n.nombre, x, ty + 1);
-  }
+  if (Math.hypot(yo.px - x, yo.py - y) < T * 3.2) etiquetas.push([n.nombre, x, y + (n.tipo === 'casa' ? 22 : 12), '#fff']);   // nombre cuando el jugador está cerca (el del dueño de una casa más abajo, para no tapar su mascota)
+}
+// Carteles con nombre: se pintan al final de cada cuadro para que ningún personaje ni casa los tape.
+const etiquetas = [];
+function pildora(t, x, y, color) {
+  cx.font = 'bold 12px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  const tw = cx.measureText(t).width + 14;
+  cx.fillStyle = 'rgba(0,0,0,.55)'; cx.beginPath(); cx.roundRect(x - tw / 2, y - 9, tw, 18, 9); cx.fill();
+  cx.fillStyle = color; cx.fillText(t, x, y + 1);
 }
 
 function dibujarJugador(ms) {
@@ -953,7 +954,7 @@ const PUERTA = [6, 11];   // puerta de salida del cuarto
 const bloqueImg = b => img(`assets/casa/${b}.svg`);
 const solido = c => c.b !== 9 && c.b !== 12;   // la flor y la alfombra se pisan
 const quitarAlto = (x, y) => { if (M.altos.some(a => a[0] === x && a[1] === y)) { M.altos = M.altos.filter(a => !(a[0] === x && a[1] === y)); M.b[y * N + x] = '0'; } };
-function pintarBotonCasa() { $('#b-casa span:last-child').textContent = CASA.dentro ? (CASA.mio ? 'Decorar' : 'Salir') : 'Casa'; }
+function pintarBotonCasa() { $('#b-casa span:last-child').textContent = CASA.dentro ? (CASA.mio ? 'Decorar' : 'Irse') : 'Casa'; }
 async function cargarCasa() {
   const d = await api('casa');
   if (d.error) return;
